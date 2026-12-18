@@ -1,0 +1,29 @@
+{
+  "index_patterns": ["logs-gardefou.audit-*"],
+  "data_stream": {},
+  "priority": 200,
+  "composed_of": ["logs-mappings", "ecs@mappings"],
+  "template": {
+    "mappings": {
+      "properties": {
+        "gardefou": {
+          "properties": {
+            "app": {"type": "keyword"},
+            "direction": {"type": "keyword"},
+            "mode": {"type": "keyword"},
+            "action": {"type": "keyword"},
+            "intended_action": {"type": "keyword"},
+            "categories": {"type": "keyword"},
+            "entities": {"type": "object", "dynamic": true},
+            "findings": {"type": "flattened"},
+            "model_probs": {"properties": {
+              "normal": {"type": "float"}, "injection": {"type": "float"}, "sensitive_context": {"type": "float"}}},
+            "latency_ms": {"properties": {"rules": {"type": "float"}, "model": {"type": "float"}}},
+            "llm_model": {"type": "keyword"},
+            "text_chars": {"type": "integer"}
+          }
+        }
+      }
+    }
+  }
+}

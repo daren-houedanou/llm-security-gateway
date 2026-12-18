@@ -1,0 +1,19 @@
+title: GardeFou - Volume anormal de numéros de sécurité sociale ou d'IBAN
+id: 9a2c4e6f-1b3d-4f5a-9c7e-0d2f4a6c8e04
+status: experimental
+description: Une même requête contient au moins 10 NIR ou 10 IBAN (copie probable d'un fichier client ou RH).
+author: GardeFou
+date: 2026-12-18
+tags:
+    - attack.exfiltration
+    - attack.t1567
+logsource:
+    product: gardefou
+    service: audit
+detection:
+    selection_nir:
+        gardefou.entities.NIR|gte: 10
+    selection_iban:
+        gardefou.entities.IBAN|gte: 10
+    condition: 1 of selection_*
+level: high

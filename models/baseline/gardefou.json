@@ -1,0 +1,28 @@
+{
+  "backend": "linear",
+  "labels": [
+    "normal",
+    "injection",
+    "sensitive_context"
+  ],
+  "analyzer": "char_wb",
+  "ngram_range": [
+    2,
+    5
+  ],
+  "n_features": 1048576,
+  "word_n_features": 262144,
+  "word_ngram_range": [
+    1,
+    2
+  ],
+  "C": 1.0,
+  "val_macro_f1": 0.7876,
+  "suggested_thresholds": {
+    "injection": 0.5,
+    "sensitive_context": 0.5087523102179096
+  },
+  "files": {
+    "weights.npz": "b5b5d11c3adb9ee40cc67ab47131c5e644a47785798f5fd00f4b6120d061c5a1"
+  }
+}

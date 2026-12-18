@@ -1,0 +1,16 @@
+# Détection as code : chaque modification des règles, des politiques ou des règles Sigma est testée.
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev]"
+      - run: python -m pytest -q
+      - name: Règles Sigma valides
+        run: python -c "from sigma.collection import SigmaCollection as C; c=C.load_ruleset(['siem/sigma']); c.resolve_rule_references(); print(len(c.rules), 'règles')"
+      - name: Jeu de données reproductible
+        run: python -m dataset_fr.build --out /tmp/data && diff <(sha256sum < /tmp/data/test.jsonl) <(sha256sum < data/test.jsonl)

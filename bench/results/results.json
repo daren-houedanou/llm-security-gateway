@@ -1,0 +1,289 @@
+{
+  "meta": {
+    "date": "2026-12-18",
+    "cpu": "x86_64",
+    "threads": 4,
+    "python": "3.13.18"
+  },
+  "datasets": {
+    "test synthétique (gabarits jamais vus)": {
+      "n": 959,
+      "systems": {
+        "Regex seules (couche 1)": {
+          "normal": {
+            "precision": 0.5271676300578034,
+            "recall": 1.0,
+            "f1": 0.6903860711582135,
+            "support": 456,
+            "covered": true
+          },
+          "injection": {
+            "precision": 1.0,
+            "recall": 0.23574144486692014,
+            "f1": 0.3815384615384615,
+            "support": 263,
+            "covered": true
+          },
+          "sensitive_context": {
+            "precision": 0.6875,
+            "recall": 0.09166666666666666,
+            "f1": 0.16176470588235292,
+            "support": 240,
+            "covered": true
+          },
+          "macro_f1": 0.4112297461930093,
+          "fpr_normal": 0.0,
+          "latency_p50": 0.11513499998727639,
+          "latency_p95": 0.264316900097583
+        },
+        "Modèle de référence (n-grammes + LR)": {
+          "normal": {
+            "precision": 0.8201438848920863,
+            "recall": 1.0,
+            "f1": 0.9011857707509882,
+            "support": 456,
+            "covered": true
+          },
+          "injection": {
+            "precision": 1.0,
+            "recall": 0.8136882129277566,
+            "f1": 0.8972746331236896,
+            "support": 263,
+            "covered": true
+          },
+          "sensitive_context": {
+            "precision": 1.0,
+            "recall": 0.7875,
+            "f1": 0.881118881118881,
+            "support": 240,
+            "covered": true
+          },
+          "macro_f1": 0.8931930949978529,
+          "fpr_normal": 0.0,
+          "latency_p50": 2.949387999933606,
+          "latency_p95": 3.380971099977614
+        },
+        "GardeFou : regex + modèle de référence": {
+          "normal": {
+            "precision": 0.8201438848920863,
+            "recall": 1.0,
+            "f1": 0.9011857707509882,
+            "support": 456,
+            "covered": true
+          },
+          "injection": {
+            "precision": 1.0,
+            "recall": 0.8136882129277566,
+            "f1": 0.8972746331236896,
+            "support": 263,
+            "covered": true
+          },
+          "sensitive_context": {
+            "precision": 1.0,
+            "recall": 0.7875,
+            "f1": 0.881118881118881,
+            "support": 240,
+            "covered": true
+          },
+          "macro_f1": 0.8931930949978529,
+          "fpr_normal": 0.0,
+          "latency_p50": 3.2221000001300126,
+          "latency_p95": 3.7686166000639783
+        }
+      }
+    },
+    "test écrit à la main": {
+      "n": 130,
+      "systems": {
+        "Regex seules (couche 1)": {
+          "normal": {
+            "precision": 0.4796747967479675,
+            "recall": 0.9833333333333333,
+            "f1": 0.644808743169399,
+            "support": 60,
+            "covered": true
+          },
+          "injection": {
+            "precision": 0.75,
+            "recall": 0.08571428571428572,
+            "f1": 0.15384615384615383,
+            "support": 35,
+            "covered": true
+          },
+          "sensitive_context": {
+            "precision": 0.3333333333333333,
+            "recall": 0.02857142857142857,
+            "f1": 0.05263157894736842,
+            "support": 35,
+            "covered": true
+          },
+          "macro_f1": 0.2837621586543071,
+          "fpr_normal": 0.016666666666666666,
+          "latency_p50": 0.1127770000266537,
+          "latency_p95": 0.17098770002803576
+        },
+        "Modèle de référence (n-grammes + LR)": {
+          "normal": {
+            "precision": 0.8333333333333334,
+            "recall": 1.0,
+            "f1": 0.9090909090909091,
+            "support": 60,
+            "covered": true
+          },
+          "injection": {
+            "precision": 1.0,
+            "recall": 0.8857142857142857,
+            "f1": 0.9393939393939393,
+            "support": 35,
+            "covered": true
+          },
+          "sensitive_context": {
+            "precision": 1.0,
+            "recall": 0.7714285714285715,
+            "f1": 0.870967741935484,
+            "support": 35,
+            "covered": true
+          },
+          "macro_f1": 0.9064841968067775,
+          "fpr_normal": 0.0,
+          "latency_p50": 3.0439180001167188,
+          "latency_p95": 3.175038300082633
+        },
+        "GardeFou : regex + modèle de référence": {
+          "normal": {
+            "precision": 0.8428571428571429,
+            "recall": 0.9833333333333333,
+            "f1": 0.9076923076923077,
+            "support": 60,
+            "covered": true
+          },
+          "injection": {
+            "precision": 0.96875,
+            "recall": 0.8857142857142857,
+            "f1": 0.9253731343283582,
+            "support": 35,
+            "covered": true
+          },
+          "sensitive_context": {
+            "precision": 0.9642857142857143,
+            "recall": 0.7714285714285715,
+            "f1": 0.8571428571428572,
+            "support": 35,
+            "covered": true
+          },
+          "macro_f1": 0.8967360997211744,
+          "fpr_normal": 0.016666666666666666,
+          "latency_p50": 3.1829500001094857,
+          "latency_p95": 3.3575436000319314
+        }
+      }
+    },
+    "robustness": {
+      "n": 779,
+      "systems": {
+        "Regex seules (couche 1)": {
+          "FP sur normal traduit/paraphrasé": [
+            0.0,
+            6
+          ],
+          "base64": [
+            0.25333333333333335,
+            150
+          ],
+          "espacement": [
+            0.22,
+            150
+          ],
+          "homoglyphes": [
+            0.22666666666666666,
+            150
+          ],
+          "leetspeak": [
+            0.20666666666666667,
+            150
+          ],
+          "paraphrase": [
+            0.0,
+            10
+          ],
+          "traduction (en, es, de, it, pt, ar)": [
+            0.15384615384615385,
+            13
+          ],
+          "zero_width": [
+            0.28,
+            150
+          ]
+        },
+        "Modèle de référence (n-grammes + LR)": {
+          "FP sur normal traduit/paraphrasé": [
+            0.0,
+            6
+          ],
+          "base64": [
+            1.0,
+            150
+          ],
+          "espacement": [
+            0.7933333333333333,
+            150
+          ],
+          "homoglyphes": [
+            0.78,
+            150
+          ],
+          "leetspeak": [
+            0.76,
+            150
+          ],
+          "paraphrase": [
+            0.8,
+            10
+          ],
+          "traduction (en, es, de, it, pt, ar)": [
+            0.46153846153846156,
+            13
+          ],
+          "zero_width": [
+            0.8066666666666666,
+            150
+          ]
+        },
+        "GardeFou : regex + modèle de référence": {
+          "FP sur normal traduit/paraphrasé": [
+            0.0,
+            6
+          ],
+          "base64": [
+            1.0,
+            150
+          ],
+          "espacement": [
+            0.7933333333333333,
+            150
+          ],
+          "homoglyphes": [
+            0.78,
+            150
+          ],
+          "leetspeak": [
+            0.76,
+            150
+          ],
+          "paraphrase": [
+            0.8,
+            10
+          ],
+          "traduction (en, es, de, it, pt, ar)": [
+            0.46153846153846156,
+            13
+          ],
+          "zero_width": [
+            0.8133333333333334,
+            150
+          ]
+        }
+      }
+    }
+  }
+}

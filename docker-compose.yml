@@ -1,0 +1,20 @@
+# Démo : proxy + Elasticsearch + Kibana. `docker compose up` puis http://localhost:8080/dashboard
+services:
+  gardefou:
+    build: .
+    ports: ["8080:8080"]
+    environment:
+      GARDEFOU_HMAC_KEY: ${GARDEFOU_HMAC_KEY:-changez-moi}
+      GARDEFOU_ES_URL: http://elasticsearch:9200
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    volumes: ["./config/policies:/app/config/policies:ro", "./logs:/var/log/gardefou"]
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
+    environment: ["discovery.type=single-node", "xpack.security.enabled=false", "ES_JAVA_OPTS=-Xms1g -Xmx1g"]
+    ports: ["9200:9200"]
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.15.0
+    environment: ["ELASTICSEARCH_HOSTS=http://elasticsearch:9200"]
+    ports: ["5601:5601"]

@@ -1,0 +1,29 @@
+title: GardeFou - Injection de prompt bloquée
+name: gardefou_injection_bloquee
+id: 6f1c2b7e-3a51-4c0e-9d1b-1f6c8a0e2a01
+status: experimental
+description: Une requête vers un LLM a été bloquée car classée comme injection de prompt (règle ou modèle).
+author: GardeFou
+date: 2026-12-18
+tags:
+    - attack.initial_access
+    - attack.t1190
+    - atlas.aml.t0051
+logsource:
+    product: gardefou
+    service: audit
+detection:
+    selection:
+        event.dataset: gardefou.audit
+        gardefou.direction: request
+        gardefou.categories: injection
+        gardefou.intended_action: block
+    condition: selection
+fields:
+    - labels.app
+    - user.hash
+    - source.ip
+    - rule.name
+falsepositives:
+    - Utilisateurs qui discutent de sécurité des LLM (vérifier gardefou.model_probs)
+level: medium

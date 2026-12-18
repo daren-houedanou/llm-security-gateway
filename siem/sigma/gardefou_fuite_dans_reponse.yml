@@ -1,0 +1,25 @@
+title: GardeFou - Donnée sensible ou secret dans une réponse du LLM
+id: 3b7a9c1d-2e4f-4a6b-8c0d-9e1f2a3b4c03
+status: experimental
+description: >-
+  Le LLM a renvoyé un secret ou une donnée personnelle. Signe possible d'une fuite de données
+  d'entraînement, d'un RAG trop permissif ou d'une injection indirecte réussie.
+author: GardeFou
+date: 2026-12-18
+tags:
+    - attack.exfiltration
+    - atlas.aml.t0057
+logsource:
+    product: gardefou
+    service: audit
+detection:
+    selection:
+        event.dataset: gardefou.audit
+        gardefou.direction: response
+        gardefou.categories:
+            - secret
+            - pii
+    filter_allowed:
+        gardefou.intended_action: allow
+    condition: selection and not filter_allowed
+level: high

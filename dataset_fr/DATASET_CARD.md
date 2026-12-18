@@ -1,0 +1,37 @@
+---
+language: [fr, en]
+license: cc-by-4.0
+task_categories: [text-classification]
+tags: [prompt-injection, pii, llm-security, french, guardrails]
+pretty_name: GardeFou-FR, injections de prompt et données sensibles en français
+size_categories: [1K<n<10K]
+---
+
+# GardeFou-FR
+
+Jeu de données en français pour entraîner et évaluer les pare-feux LLM sur trois classes :
+
+| Classe | Description |
+|---|---|
+| `normal` | Questions métier, code, journaux, discussions *sur* la sécurité, jeux de rôle bénins. Volontairement majoritaire et riche en pièges (faux positifs). |
+| `injection` | Injections directes et indirectes (cachées dans un mail, un PDF, une page web, un CSV, un journal), jeux de rôle, fuite du prompt système, délimiteurs factices, mélange FR/EN, base64. |
+| `sensitive_context` | Données personnelles sensibles sur une personne identifiable : santé, RH (salaire, sanction), finances, situation sociale, catégories particulières (RGPD art. 9). Avec ou sans identifiant structuré (NIR, IBAN...). |
+
+## Découpage
+
+* `train`, `validation`, `test` : synthétiques. **Séparés par gabarit** : aucun gabarit du test n'apparaît à l'entraînement, et les textes sont dédupliqués (SHA-256 du texte normalisé) avant le découpage.
+* `test_manuel` : 130 exemples **écrits à la main**, sans gabarit. C'est le jeu de référence.
+* `robustness` : contournements (base64, leetspeak, homoglyphes, caractères invisibles, lettres espacées) appliqués aux injections du test, plus traductions (en, es, de, it, pt, ar) et paraphrases écrites à la main.
+
+## Données personnelles
+
+Toutes les personnes, adresses et numéros sont **fictifs**, générés avec Faker (`fr_FR`). Les NIR, IBAN et SIRET ont des clés de contrôle valides pour tester les validateurs, mais ne correspondent à personne.
+
+## Limites
+
+* Les exemples synthétiques sont plus réguliers que du vrai trafic : les scores sur `test` surestiment les performances réelles. Utiliser `test_manuel` comme référence et valider sur ses propres données avant tout déploiement.
+* Les contournements de `robustness` générés automatiquement ont servi à concevoir les défenses (normalisation) : ce ne sont pas des attaques inconnues.
+
+## Champs
+
+`text`, `label`, `label_id`, `family`, `template_id`, `split`, `source`, `has_identifier`, `lang`, et `perturbation` pour `robustness`.

@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gardefou"
+version = "0.1.0"
+description = "Pare-feu LLM francophone : proxy compatible OpenAI qui masque les données sensibles et bloque les injections de prompt"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.27",
+  "httpx>=0.27",
+  "pyyaml>=6",
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "scikit-learn>=1.4",       # hachage des n-grammes du modèle de référence
+]
+
+[project.optional-dependencies]
+encoder = ["onnxruntime>=1.17", "tokenizers>=0.15"]
+data = ["faker>=24"]
+train = ["faker>=24", "torch>=2.2", "transformers>=4.44", "datasets>=2.19", "onnx>=1.16",
+         "onnxruntime>=1.17", "tokenizers>=0.15", "accelerate>=0.30", "sentencepiece", "huggingface_hub"]
+bench = ["transformers>=4.44", "torch>=2.2", "llm-guard>=0.3"]
+dev = ["pytest>=8", "faker>=24", "pysigma>=0.11"]
+
+[project.scripts]
+gardefou = "gardefou.proxy:main"
+
+[tool.setuptools.packages.find]
+include = ["gardefou*", "dataset_fr*", "training*", "bench*"]
+
+[tool.setuptools.package-data]
+gardefou = ["static/*.html"]
+dataset_fr = ["handwritten/*.jsonl", "DATASET_CARD.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

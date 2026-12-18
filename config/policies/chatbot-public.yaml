@@ -1,0 +1,25 @@
+# Chatbot client exposé sur Internet : priorité au blocage des injections,
+# masquage des PII que les clients collent par erreur.
+app: chatbot-public
+mode: enforce
+
+upstream:
+  base_url: https://api.openai.com/v1
+  api_key_env: OPENAI_API_KEY
+
+request:
+  scan_roles: [user, tool]
+  actions:
+    pii: mask
+    secret: mask
+    injection: block
+    sensitive_context: alert
+
+response:
+  actions:
+    pii: block          # le bot ne doit jamais restituer une donnée personnelle
+    secret: block
+    injection: allow
+    sensitive_context: alert
+
+restore_placeholders: false   # le client n'a pas besoin de revoir ses propres numéros

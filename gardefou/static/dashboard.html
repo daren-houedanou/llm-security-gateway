@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GardeFou · tableau de bord</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e4e4e0;
+    --text-primary: #191919; --text-secondary: #666666; --grid: #ececea;
+    --series-1: #257de0;
+    --critical: #c93636; --warning: #b26b00; --good: #1f7a33;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-0: #111111; --surface-1: #191919; --border: #2c2c2c;
+      --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #262626;
+      --series-1: #338ced;
+      --critical: #eb6263; --warning: #d28e05; --good: #0aac23;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh; padding: 24px; }
+  header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 14px; margin: 0 0 12px; font-weight: 600; }
+  .muted { color: var(--text-secondary); }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .span-12 { grid-column: span 12; } .span-6 { grid-column: span 6; } .span-4 { grid-column: span 4; }
+  @media (max-width: 900px) { .span-6, .span-4 { grid-column: span 12; } }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+  .tile .v { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .tile .l { color: var(--text-secondary); font-size: 12px; }
+  .bars .row { display: grid; grid-template-columns: 190px 1fr 56px; align-items: center; gap: 8px; padding: 3px 0; }
+  .bars .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bars .track { height: 14px; position: relative; }
+  .bars .fill { height: 100%; background: var(--series-1); border-radius: 0 4px 4px 0; min-width: 2px; }
+  .bars .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+  .bars .row:hover .fill { filter: brightness(1.12); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
+  th { color: var(--text-secondary); font-weight: 500; font-size: 12px; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); }
+  .badge.block { color: var(--critical); } .badge.mask { color: var(--warning); }
+  .badge.alert { color: var(--warning); } .badge.allow { color: var(--good); }
+  svg text { fill: var(--text-secondary); font-size: 11px; }
+  #tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+         border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 12px; display: none;
+         box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+  .empty { color: var(--text-secondary); padding: 12px 0; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <header>
+    <h1>GardeFou</h1>
+    <span class="muted">Pare-feu LLM francophone · décisions en direct (aucune donnée sensible n'est stockée)</span>
+    <span class="muted" id="updated" style="margin-left:auto"></span>
+  </header>
+
+  <div class="grid">
+    <section class="card span-12"><div class="tiles" id="tiles"></div></section>
+
+    <section class="card span-12">
+      <h2>Événements à risque par minute <span class="muted">(3 dernières heures)</span></h2>
+      <svg id="timeline" width="100%" height="140" role="img" aria-label="Événements à risque par minute"></svg>
+    </section>
+
+    <section class="card span-6">
+      <h2>Types de fuites et d'attaques détectés</h2>
+      <div class="bars" id="entities"></div>
+    </section>
+
+    <section class="card span-6">
+      <h2>Applications les plus à risque</h2>
+      <table id="apps"><thead><tr><th>Application</th><th>Requêtes</th><th>À risque</th><th>Taux</th><th>Bloquées</th><th>Masquées</th></tr></thead><tbody></tbody></table>
+    </section>
+
+    <section class="card span-12">
+      <h2>Dernières décisions à risque</h2>
+      <table id="recent"><thead><tr><th>Heure</th><th>Application</th><th>Sens</th><th>Action</th><th>Action prévue</th><th>Motifs</th></tr></thead><tbody></tbody></table>
+    </section>
+  </div>
+  <div id="tip"></div>
+</div>
+<script>
+const fmt = new Intl.NumberFormat("fr-FR");
+const ACTION_FR = { allow: "laissé passer", alert: "alerte", mask: "masqué", block: "bloqué" };
+const ICON = { allow: "✓", alert: "!", mask: "◐", block: "■" };
+const tip = document.getElementById("tip");
+const ENTITY_FR = { MODEL_SENSITIVE_CONTEXT: "Contexte sensible (modèle)", MODEL_INJECTION: "Injection (modèle)",
+  JUDGE_SENSITIVE_CONTEXT: "Contexte sensible (juge)", JUDGE_INJECTION: "Injection (juge)",
+  INJECTION_RULE: "Injection (règle)", CARTE_BANCAIRE: "Carte bancaire", TELEPHONE: "Téléphone",
+  EMAIL: "E-mail", NIR: "N° de sécurité sociale", TEXTE_TROP_LONG: "Texte trop long" };
+const entLabel = k => ENTITY_FR[k] || k;
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - 220) + "px"; tip.style.top = (e.clientY + 12) + "px"; }
+function hideTip() { tip.style.display = "none"; }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function badge(a) { return `<span class="badge ${a}">${ICON[a] || ""} ${ACTION_FR[a] || a}</span>`; }
+
+function sumWhere(totals, pred) { return Object.entries(totals).filter(([k]) => pred(k)).reduce((s, [, n]) => s + n, 0); }
+
+function render(s) {
+  const t = s.totals;
+  const req = sumWhere(t, k => k.startsWith("request:"));
+  const blocked = sumWhere(t, k => k.endsWith(":block"));
+  const masked = sumWhere(t, k => k.endsWith(":mask"));
+  const alerts = sumWhere(t, k => k.endsWith(":alert"));
+  const tiles = [
+    [fmt.format(req), "requêtes analysées"],
+    [fmt.format(blocked), "bloquées"],
+    [fmt.format(masked), "masquées"],
+    [fmt.format(alerts), "alertes (dont mode observation)"],
+    [s.latency_ms.p50 == null ? "—" : s.latency_ms.p50.toFixed(1) + " ms", "latence d'analyse p50"],
+    [s.latency_ms.p95 == null ? "—" : s.latency_ms.p95.toFixed(1) + " ms", "latence d'analyse p95"],
+  ];
+  document.getElementById("tiles").innerHTML = tiles.map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
+
+  // Barres horizontales : une seule série, couleur unique.
+  const ent = Object.entries(s.entities);
+  const max = Math.max(1, ...ent.map(([, n]) => n));
+  const el = document.getElementById("entities");
+  el.innerHTML = ent.length ? ent.map(([k, n]) =>
+    `<div class="row" data-k="${esc(k)}" data-n="${n}"><span class="label" title="${esc(k)}">${esc(entLabel(k))}</span><span class="track"><span class="fill" style="display:block;width:${(100 * n / max).toFixed(1)}%"></span></span><span class="num">${fmt.format(n)}</span></div>`).join("")
+    : `<div class="empty">Aucune détection pour l'instant.</div>`;
+  el.querySelectorAll(".row").forEach(r => {
+    r.onmousemove = e => showTip(e, `<b>${esc(entLabel(r.dataset.k))}</b><br>${fmt.format(+r.dataset.n)} détections`);
+    r.onmouseleave = hideTip;
+  });
+
+  const apps = Object.entries(s.apps);
+  document.querySelector("#apps tbody").innerHTML = apps.length ? apps.map(([a, v]) =>
+    `<tr><td>${esc(a)}</td><td>${fmt.format(v.total)}</td><td>${fmt.format(v.risky)}</td><td>${(100 * v.risk_rate).toFixed(1)} %</td><td>${fmt.format(v.by_action.block || 0)}</td><td>${fmt.format(v.by_action.mask || 0)}</td></tr>`).join("")
+    : `<tr><td colspan="6" class="empty">Pas encore de trafic.</td></tr>`;
+
+  document.querySelector("#recent tbody").innerHTML = s.recent.length ? s.recent.map(r =>
+    `<tr><td>${new Date(r.ts).toLocaleTimeString("fr-FR")}</td><td>${esc(r.app)}</td><td>${r.direction === "request" ? "requête" : "réponse"}</td><td>${badge(r.action)}</td><td>${badge(r.intended)}</td><td class="muted">${esc((r.reasons || []).join(", "))}</td></tr>`).join("")
+    : `<tr><td colspan="6" class="empty">Aucune décision à risque.</td></tr>`;
+
+  drawTimeline(s.timeline);
+  document.getElementById("updated").textContent = "Mis à jour à " + new Date().toLocaleTimeString("fr-FR");
+}
+
+function drawTimeline(tl) {
+  const svg = document.getElementById("timeline");
+  const W = svg.clientWidth || 800, H = 140, padL = 32, padB = 20, padT = 8;
+  const now = new Date(); const minutes = [];
+  for (let i = 179; i >= 0; i--) { const d = new Date(now - i * 60000); minutes.push(d.toISOString().slice(0, 16)); }
+  const vals = minutes.map(m => tl[m] || 0);
+  const max = Math.max(1, ...vals);
+  const bw = (W - padL) / vals.length;
+  const y = v => H - padB - (H - padB - padT) * v / max;
+  let g = `<line x1="${padL}" x2="${W}" y1="${H - padB}" y2="${H - padB}" stroke="var(--grid)"/>`;
+  g += `<text x="${padL - 6}" y="${y(max) + 4}" text-anchor="end">${max}</text><text x="${padL - 6}" y="${H - padB}" text-anchor="end">0</text>`;
+  vals.forEach((v, i) => {
+    const x = padL + i * bw;
+    if (v > 0) g += `<rect x="${x + 0.5}" y="${y(v)}" width="${Math.max(1, bw - 1)}" height="${H - padB - y(v)}" rx="1" fill="var(--series-1)"/>`;
+    g += `<rect class="hit" data-i="${i}" x="${x}" y="${padT}" width="${bw}" height="${H - padB - padT}" fill="transparent"/>`;
+  });
+  [0, 60, 120, 179].forEach(i => g += `<text x="${padL + i * bw}" y="${H - 4}" text-anchor="${i === 179 ? "end" : i === 0 ? "start" : "middle"}">${new Date(minutes[i] + ":00Z").toLocaleTimeString("fr-FR", {hour: "2-digit", minute: "2-digit"})}</text>`);
+  svg.innerHTML = g;
+  svg.querySelectorAll(".hit").forEach(r => {
+    r.onmousemove = e => { const i = +r.dataset.i; showTip(e, `${new Date(minutes[i] + ":00Z").toLocaleTimeString("fr-FR", {hour: "2-digit", minute: "2-digit"})}<br><b>${vals[i]}</b> événement(s) à risque`); };
+    r.onmouseleave = hideTip;
+  });
+}
+
+async function refresh() {
+  try { render(await (await fetch("/gardefou/stats")).json()); }
+  catch (e) { document.getElementById("updated").textContent = "Proxy injoignable"; }
+}
+refresh(); setInterval(refresh, 5000);
+</script>
+</body>
+</html>

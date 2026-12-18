@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+logs/
+models/encoder/
+models/*/checkpoints/
+data/public_traduit.jsonl
+*.onnx
+.env
+.pytest_cache/

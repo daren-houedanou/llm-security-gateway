@@ -1,0 +1,40 @@
+# Politique par défaut : appliquée quand l'application n'est pas reconnue.
+# Démarrer en mode « observe » : tout passe, chaque décision est journalisée
+# avec l'action qui aurait été prise (gardefou.intended_action).
+app: default
+mode: observe            # observe | enforce
+
+upstream:
+  base_url: https://api.openai.com/v1
+  timeout: 120
+  # api_key_env: OPENAI_API_KEY   # si défini, le proxy injecte sa propre clé
+
+# Actions possibles : allow < alert < mask < block (la plus forte l'emporte)
+request:
+  scan_roles: [user, tool, function]   # « tool » = résultats d'outils, documents RAG (injections indirectes)
+  actions:
+    pii: mask
+    secret: block
+    injection: block
+    sensitive_context: alert
+  entities:
+    EMAIL: allow
+    TELEPHONE: alert
+
+response:
+  actions:
+    pii: mask
+    secret: mask
+    injection: alert
+    sensitive_context: alert
+
+# Seuils de la couche 2. Par défaut : seuils calibrés livrés avec le modèle
+# (gardefou.json, fixés pour ~1 % de faux positifs sur le normal de validation).
+# Les surcharger ici selon le coût d'une fausse alerte pour l'application :
+# thresholds:
+#   injection: 0.85
+#   sensitive_context: 0.85
+
+unmaskable_fallback: block   # détection sans position (base64, modèle) avec action « mask »
+restore_placeholders: true   # réinjecte les vraies valeurs dans la réponse au client
+use_model: true

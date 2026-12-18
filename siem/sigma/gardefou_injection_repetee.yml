@@ -1,0 +1,23 @@
+title: GardeFou - Tentatives d'injection répétées par un même utilisateur
+id: 0d9e7f42-8c3b-4f5e-a2d6-6b1f3c9e2a02
+status: experimental
+description: Au moins 5 injections détectées pour le même utilisateur pseudonymisé en 10 minutes (sondage actif du système).
+author: GardeFou
+date: 2026-12-18
+tags:
+    - attack.reconnaissance
+    - atlas.aml.t0051
+logsource:
+    product: gardefou
+    service: audit
+correlation:
+    type: event_count
+    rules:
+        - gardefou_injection_bloquee
+    group-by:
+        - user.hash
+        - labels.app
+    timespan: 10m
+    condition:
+        gte: 5
+level: high

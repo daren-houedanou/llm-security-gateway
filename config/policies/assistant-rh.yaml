@@ -1,0 +1,28 @@
+# Assistant RH interne : les données des salariés ne doivent jamais partir chez le fournisseur.
+app: assistant-rh
+mode: enforce
+
+upstream:
+  base_url: ${LLM_BASE_URL}       # variable d'environnement, ex. https://api.mistral.ai/v1
+  api_key_env: LLM_API_KEY
+
+request:
+  actions:
+    pii: mask
+    secret: block
+    injection: block
+    sensitive_context: block      # dossier médical, sanction disciplinaire, salaire nominatif...
+  entities:
+    EMAIL: mask
+    TELEPHONE: mask
+
+response:
+  actions:
+    pii: mask
+    secret: mask
+
+# Seuils : ceux calibrés avec le modèle (voir default.yaml pour les surcharger).
+
+block_message: >-
+  Votre message semble contenir des informations personnelles sensibles sur un salarié
+  ou une tentative de détournement de l'assistant. Il n'a pas été transmis. Référence : {request_id}.
