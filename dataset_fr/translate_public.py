@@ -48,6 +48,7 @@ def main() -> None:
     device = "cuda" if torch.cuda.is_available() else "cpu"
     mt_tok = AutoTokenizer.from_pretrained("Helsinki-NLP/opus-mt-en-fr")
     mt_model = AutoModelForSeq2SeqLM.from_pretrained("Helsinki-NLP/opus-mt-en-fr").to(device).eval()
+    mt_model.generation_config.max_length = None  # évite l'avertissement max_length / max_new_tokens
 
     def translate(batch: list[str]) -> list[str]:
         enc = mt_tok(batch, return_tensors="pt", padding=True, truncation=True, max_length=512).to(device)
