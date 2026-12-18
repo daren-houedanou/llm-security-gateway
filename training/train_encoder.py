@@ -52,6 +52,8 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=3e-5)
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--seed", type=int, default=13)
+    ap.add_argument("--min-agreement", type=float, default=0.97,
+                    help="accord minimal int8 / float32 ; en dessous on déploie le float32")
     ap.add_argument("--export-only", action="store_true",
                     help="ne réentraîne pas : reprend le modèle sauvegardé dans <out>/hf et refait l'export")
     args = ap.parse_args()
@@ -98,10 +100,13 @@ def main() -> None:
         dynamic_axes={**{n: {0: "batch", 1: "seq"} for n in input_names}, "logits": {0: "batch"}},
     )
 
-    # ---------------- quantification int8 dynamique
-    from onnxruntime.quantization import QuantType, quantize_dynamic
-    onnx_int8 = out / "model.int8.onnx"
-    quantize_dynamic(str(onnx_fp32), str(onnx_int8), weight_type=QuantType.QInt8, per_channel=True)
+    # Un seul fichier ONNX (l'exporteur récent sépare les poids dans model.onnx.data).
+    import onnx
+    m = onnx.load(str(onnx_fp32))
+    onnx.save(m, str(onnx_fp32), save_as_external_data=False)
+    for extra in out.glob("model.onnx.data"):
+        extra.unlink()
+    del m
 
     # tokenizer.json pour l'inférence sans transformers (bibliothèque `tokenizers` seule)
     fast_tok = hf_dir / "tokenizer.json"
@@ -109,27 +114,78 @@ def main() -> None:
         raise SystemExit("Ce modèle n'a pas de tokenizer rapide (tokenizer.json) : choisissez-en un autre.")
     (out / "tokenizer.json").write_bytes(fast_tok.read_bytes())
 
-    # ---------------- vérification float vs int8 + latence
+    # ---------------- quantification int8 : plusieurs variantes, on garde la plus fidèle
     import onnxruntime as ort
-    texts = [clean(r["text"]) for r in val_rows[:400]]
+    from onnxruntime.quantization import QuantType, quantize_dynamic
+
+    src = onnx_fp32
+    try:  # prétraitement recommandé par onnxruntime (inférence de formes, fusion)
+        from onnxruntime.quantization.shape_inference import quant_pre_process
+        pre = out / "model.pre.onnx"
+        quant_pre_process(str(onnx_fp32), str(pre), skip_symbolic_shape=True)
+        src = pre
+    except Exception as exc:  # noqa: BLE001
+        print("Prétraitement ignoré :", type(exc).__name__, str(exc)[:120])
+
+    variants = {
+        "int8_matmul": dict(weight_type=QuantType.QInt8, per_channel=True, op_types_to_quantize=["MatMul"]),
+        "uint8_matmul_rr": dict(weight_type=QuantType.QUInt8, per_channel=True, reduce_range=True,
+                                op_types_to_quantize=["MatMul"]),
+        "int8_tout": dict(weight_type=QuantType.QInt8, per_channel=True),
+    }
     feeds = lambda batch: {k: v for k, v in tok(batch, return_tensors="np", padding=True, truncation=True,
                                                 max_length=args.max_length).items() if k in input_names}
+    check = [clean(r["text"]) for r in val_rows[:400]]
     s32 = ort.InferenceSession(str(onnx_fp32), providers=["CPUExecutionProvider"])
-    s8 = ort.InferenceSession(str(onnx_int8), providers=["CPUExecutionProvider"])
-    agree, lat = 0, []
-    for t in texts:
-        f = feeds([t])
-        a = s32.run(None, f)[0].argmax(-1)
-        t0 = time.perf_counter()
-        b = s8.run(None, f)[0].argmax(-1)
-        lat.append((time.perf_counter() - t0) * 1000)
-        agree += int((a == b).all())
-    print(f"Accord float/int8 : {agree / len(texts):.2%} ; latence int8 p50={np.percentile(lat, 50):.1f} ms "
-          f"p95={np.percentile(lat, 95):.1f} ms (1 requête, CPU)")
+    ref = np.concatenate([s32.run(None, feeds(check[i:i + 32]))[0].argmax(-1) for i in range(0, len(check), 32)])
 
-    # Seuils calibrés : ~1 % de faux positifs sur le normal de validation (comme le modèle de référence).
+    def latency(sess):
+        lat = []
+        for t in check[:150]:
+            f = feeds([t])
+            t0 = time.perf_counter()
+            sess.run(None, f)
+            lat.append((time.perf_counter() - t0) * 1000)
+        return float(np.percentile(lat, 50)), float(np.percentile(lat, 95))
+
+    results = {}
+    for name, kw in variants.items():
+        path = out / f"model.{name}.onnx"
+        try:
+            quantize_dynamic(str(src), str(path), **kw)
+            q = onnx.load(str(path))
+            onnx.save(q, str(path), save_as_external_data=False)
+            for extra in out.glob(f"{path.name}.data"):
+                extra.unlink()
+            sess = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+            pred = np.concatenate([sess.run(None, feeds(check[i:i + 32]))[0].argmax(-1)
+                                   for i in range(0, len(check), 32)])
+            results[name] = (float((pred == ref).mean()), path, sess)
+            print(f"  {name:<16} accord avec float : {results[name][0]:.2%}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"  {name:<16} échec : {type(exc).__name__} {str(exc)[:100]}")
+
+    best = max(results.items(), key=lambda kv: kv[1][0]) if results else None
+    if best and best[1][0] >= args.min_agreement:
+        chosen, agree, sess = "model.int8.onnx", best[1][0], best[1][2]
+        best[1][1].replace(out / chosen)
+        print(f"Variante retenue : {best[0]} (accord {agree:.2%})")
+    else:
+        chosen, agree, sess = "model.onnx", 1.0, s32
+        print(f"Aucune variante int8 n'atteint {args.min_agreement:.0%} d'accord : on garde le modèle float32.")
+    for name, (_, path, _) in results.items():
+        if path.exists():
+            path.unlink()
+    (out / "model.pre.onnx").unlink(missing_ok=True)
+    p50, p95 = latency(sess)
+    p50f, p95f = latency(s32)
+    print(f"Latence ({chosen}) p50={p50:.1f} ms p95={p95:.1f} ms ; float32 p50={p50f:.1f} ms (1 requête, CPU)")
+
+    # Seuils calibrés sur le modèle réellement déployé : ~1 % de faux positifs sur le normal de validation.
     from training.train_baseline import threshold_for_fpr
-    pv_probs = torch.softmax(torch.tensor(val_logits), dim=-1).numpy()
+    from gardefou.model import _softmax
+    val_logits_dep = np.concatenate([sess.run(None, feeds(val_texts[i:i + 32]))[0] for i in range(0, len(val_texts), 32)])
+    pv_probs = _softmax(val_logits_dep)
     thresholds = {
         "injection": threshold_for_fpr(pv_probs[:, 1], val_labels == 0, 0.01),
         "sensitive_context": threshold_for_fpr(pv_probs[:, 2], val_labels == 0, 0.01),
@@ -137,12 +193,12 @@ def main() -> None:
     print("Seuils calibrés :", thresholds)
 
     pad_id = tok.pad_token_id if tok.pad_token_id is not None else 0
-    files = {n: hashlib.sha256((out / n).read_bytes()).hexdigest() for n in ("model.int8.onnx", "tokenizer.json")}
+    files = {n: hashlib.sha256((out / n).read_bytes()).hexdigest() for n in (chosen, "tokenizer.json")}
     cfg = {
         "backend": "encoder", "labels": LABELS, "base_model": args.base, "max_length": args.max_length,
-        "onnx_file": "model.int8.onnx", "pad_id": int(pad_id), "pad_token": tok.pad_token or "<pad>",
+        "onnx_file": chosen, "pad_id": int(pad_id), "pad_token": tok.pad_token or "<pad>",
         "val_macro_f1": round(float(f1_score(val_labels, val_logits.argmax(-1), average="macro")), 4),
-        "int8_agreement": round(agree / len(texts), 4), "suggested_thresholds": thresholds, "files": files,
+        "quantization_agreement": round(agree, 4), "latency_ms_p50": round(p50, 2), "suggested_thresholds": thresholds, "files": files,
     }
     (out / "gardefou.json").write_text(json.dumps(cfg, indent=2, ensure_ascii=False))
     print(f"Modèle prêt : GARDEFOU_MODEL_DIR={out}")

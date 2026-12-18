@@ -229,10 +229,19 @@ def main() -> None:
     pub = out / "public_traduit.jsonl"
     if pub.exists():
         keys = {norm_key(x["text"]) for x in rows}
+        bad = 0
         for line in pub.read_text(encoding="utf-8").split("\n"):
-            x = json.loads(line)
+            if not line.strip():
+                continue
+            try:
+                x = json.loads(line)
+            except json.JSONDecodeError:
+                bad += 1
+                continue
             if norm_key(x["text"]) not in keys:
                 rows.append({**x, "label_id": LABEL_ID[x["label"]], "split": "train"})
+        if bad:
+            print(f"{bad} lignes illisibles ignorées dans {pub.name}")
 
     hw_dir = Path(__file__).parent / "handwritten"
     for split in ("train", "val", "test"):
