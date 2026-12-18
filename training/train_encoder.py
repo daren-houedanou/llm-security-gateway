@@ -54,6 +54,8 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=13)
     ap.add_argument("--min-agreement", type=float, default=0.97,
                     help="accord minimal int8 / float32 ; en dessous on déploie le float32")
+    ap.add_argument("--max-f1-drop", type=float, default=0.01,
+                    help="perte de F1 macro tolérée pour l'int8 (sur 400 exemples de validation)")
     ap.add_argument("--export-only", action="store_true",
                     help="ne réentraîne pas : reprend le modèle sauvegardé dans <out>/hf et refait l'export")
     args = ap.parse_args()
@@ -135,9 +137,19 @@ def main() -> None:
     }
     feeds = lambda batch: {k: v for k, v in tok(batch, return_tensors="np", padding=True, truncation=True,
                                                 max_length=args.max_length).items() if k in input_names}
+    # Contrôle sur 400 exemples de validation : ce qui compte est le F1 face aux vraies étiquettes,
+    # pas seulement l'accord avec la version float (des scores proches d'un seuil peuvent basculer).
     check = [clean(r["text"]) for r in val_rows[:400]]
+    check_y = val_labels[:400]
+    run = lambda sess: np.concatenate([sess.run(None, feeds(check[i:i + 32]))[0] for i in range(0, len(check), 32)])
     s32 = ort.InferenceSession(str(onnx_fp32), providers=["CPUExecutionProvider"])
-    ref = np.concatenate([s32.run(None, feeds(check[i:i + 32]))[0].argmax(-1) for i in range(0, len(check), 32)])
+    ref_logits = run(s32)
+    ref = ref_logits.argmax(-1)
+    f1_32 = f1_score(check_y, ref, average="macro")
+    torch_agree = float((ref == val_logits[:400].argmax(-1)).mean())
+    print(f"  float32 ONNX     accord avec PyTorch : {torch_agree:.2%} ; F1 macro {f1_32:.4f}")
+    if torch_agree < 0.99:
+        print("  ATTENTION : l'export ONNX float32 diverge de PyTorch (problème d'export, pas de quantification).")
 
     def latency(sess):
         lat = []
@@ -158,22 +170,23 @@ def main() -> None:
             for extra in out.glob(f"{path.name}.data"):
                 extra.unlink()
             sess = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
-            pred = np.concatenate([sess.run(None, feeds(check[i:i + 32]))[0].argmax(-1)
-                                   for i in range(0, len(check), 32)])
-            results[name] = (float((pred == ref).mean()), path, sess)
-            print(f"  {name:<16} accord avec float : {results[name][0]:.2%}")
+            pred = run(sess).argmax(-1)
+            f1q = f1_score(check_y, pred, average="macro")
+            results[name] = (float((pred == ref).mean()), path, sess, f1q)
+            print(f"  {name:<16} accord avec float32 : {results[name][0]:.2%} ; F1 macro {f1q:.4f} "
+                  f"({100 * (f1q - f1_32):+.2f} points)")
         except Exception as exc:  # noqa: BLE001
             print(f"  {name:<16} échec : {type(exc).__name__} {str(exc)[:100]}")
 
-    best = max(results.items(), key=lambda kv: kv[1][0]) if results else None
-    if best and best[1][0] >= args.min_agreement:
+    best = max(results.items(), key=lambda kv: (kv[1][3], kv[1][0])) if results else None
+    if best and (best[1][0] >= args.min_agreement or best[1][3] >= f1_32 - args.max_f1_drop):
         chosen, agree, sess = "model.int8.onnx", best[1][0], best[1][2]
         best[1][1].replace(out / chosen)
         print(f"Variante retenue : {best[0]} (accord {agree:.2%})")
     else:
         chosen, agree, sess = "model.onnx", 1.0, s32
-        print(f"Aucune variante int8 n'atteint {args.min_agreement:.0%} d'accord : on garde le modèle float32.")
-    for name, (_, path, _) in results.items():
+        print(f"Aucune variante int8 ne garde le F1 à {100 * args.max_f1_drop:.0f} point près : on garde le float32.")
+    for name, (_, path, _, _) in results.items():
         if path.exists():
             path.unlink()
     (out / "model.pre.onnx").unlink(missing_ok=True)
