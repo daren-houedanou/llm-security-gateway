@@ -33,7 +33,7 @@ LABELS = ["normal", "injection", "sensitive_context"]
 
 
 def read_jsonl(path: Path) -> list[dict]:
-    return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    return [json.loads(l) for l in path.read_text(encoding="utf-8").split("\n") if l.strip()]
 
 
 def main() -> None:
@@ -52,6 +52,8 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=3e-5)
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--seed", type=int, default=13)
+    ap.add_argument("--export-only", action="store_true",
+                    help="ne réentraîne pas : reprend le modèle sauvegardé dans <out>/hf et refait l'export")
     args = ap.parse_args()
     data, out = Path(args.data), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -63,59 +65,30 @@ def main() -> None:
                                   "label": [LABELS.index(r["label"]) for r in rows]})
 
     train_rows, val_rows = read_jsonl(data / "train.jsonl"), read_jsonl(data / "val.jsonl")
-    tok = AutoTokenizer.from_pretrained(args.base)
-    enc = lambda b: tok(b["text"], truncation=True, max_length=args.max_length)
-    ds_tr, ds_va = to_ds(train_rows).map(enc, batched=True), to_ds(val_rows).map(enc, batched=True)
-
-    model = AutoModelForSequenceClassification.from_pretrained(
-        args.base, num_labels=3, id2label=dict(enumerate(LABELS)), label2id={l: i for i, l in enumerate(LABELS)},
-        ignore_mismatched_sizes=True,  # Prompt Guard a 2 classes en sortie : on remplace la tête
-    )
-
-    counts = np.bincount([LABELS.index(r["label"]) for r in train_rows], minlength=3)
-    weights = torch.tensor(counts.sum() / (3 * counts), dtype=torch.float)
-
-    class WeightedTrainer(Trainer):
-        def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None, **kw):
-            labels = inputs.pop("labels")
-            outputs = model(**inputs)
-            loss = torch.nn.functional.cross_entropy(outputs.logits, labels, weight=weights.to(outputs.logits.device))
-            return (loss, outputs) if return_outputs else loss
-
-    def metrics(p):
-        preds = p.predictions.argmax(-1)
-        return {"macro_f1": f1_score(p.label_ids, preds, average="macro")}
-
-    # Arguments compatibles transformers 4.x et 5.x (certains ont été renommés ou retirés).
-    import inspect
-    accepted = inspect.signature(TrainingArguments.__init__).parameters
-    kw = dict(
-        output_dir=str(out / "checkpoints"), num_train_epochs=args.epochs, learning_rate=args.lr,
-        per_device_train_batch_size=args.batch, per_device_eval_batch_size=64, weight_decay=0.01,
-        eval_strategy="epoch", save_strategy="epoch", load_best_model_at_end=True,
-        metric_for_best_model="macro_f1", save_total_limit=1, seed=args.seed, report_to=[],
-        fp16=torch.cuda.is_available(), save_safetensors=True, logging_steps=50,
-    )
-    if "warmup_ratio" in accepted:
-        kw["warmup_ratio"] = 0.06
-    else:  # transformers 5 : warmup_steps < 1 est interprété comme une proportion
-        kw["warmup_steps"] = 0.06
-    if "eval_strategy" not in accepted:
-        kw["evaluation_strategy"] = kw.pop("eval_strategy")
-    targs = TrainingArguments(**{k: v for k, v in kw.items() if k in accepted})
-    tkw = {"processing_class": tok} if "processing_class" in inspect.signature(Trainer.__init__).parameters else {"tokenizer": tok}
-    trainer = WeightedTrainer(model=model, args=targs, train_dataset=ds_tr, eval_dataset=ds_va,
-                              data_collator=DataCollatorWithPadding(tok), compute_metrics=metrics, **tkw)
-    trainer.train()
-    pv = trainer.predict(ds_va)
-    print(classification_report(pv.label_ids, pv.predictions.argmax(-1), target_names=LABELS, digits=4))
-
     hf_dir = out / "hf"
-    trainer.save_model(str(hf_dir))
-    tok.save_pretrained(str(hf_dir))
+    if args.export_only:
+        tok = AutoTokenizer.from_pretrained(str(hf_dir))
+        model = AutoModelForSequenceClassification.from_pretrained(str(hf_dir))
+        print(f"Modèle repris depuis {hf_dir} (pas de réentraînement)")
+    else:
+        model, tok = train(args, train_rows, val_rows, to_ds, hf_dir)
+
+    # Prédictions de validation (rapport + calibration des seuils), sur GPU si disponible.
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = model.eval().to(device)
+    val_texts = [clean(r["text"]) for r in val_rows]
+    val_labels = np.array([LABELS.index(r["label"]) for r in val_rows])
+    logits = []
+    with torch.no_grad():
+        for i in range(0, len(val_texts), 64):
+            b = tok(val_texts[i:i + 64], return_tensors="pt", padding=True, truncation=True,
+                    max_length=args.max_length).to(device)
+            logits.append(model(**b).logits.float().cpu().numpy())
+    val_logits = np.concatenate(logits)
+    print(classification_report(val_labels, val_logits.argmax(-1), target_names=LABELS, digits=4))
 
     # ---------------- export ONNX
-    model = trainer.model.eval().cpu()
+    model = model.eval().cpu()
     dummy = tok(["exemple de texte"], return_tensors="pt", padding="max_length", max_length=32, truncation=True)
     input_names = [n for n in ("input_ids", "attention_mask", "token_type_ids") if n in dummy]
     onnx_fp32 = out / "model.onnx"
@@ -156,10 +129,10 @@ def main() -> None:
 
     # Seuils calibrés : ~1 % de faux positifs sur le normal de validation (comme le modèle de référence).
     from training.train_baseline import threshold_for_fpr
-    pv_probs = torch.softmax(torch.tensor(pv.predictions), dim=-1).numpy()
+    pv_probs = torch.softmax(torch.tensor(val_logits), dim=-1).numpy()
     thresholds = {
-        "injection": threshold_for_fpr(pv_probs[:, 1], pv.label_ids == 0, 0.01),
-        "sensitive_context": threshold_for_fpr(pv_probs[:, 2], pv.label_ids == 0, 0.01),
+        "injection": threshold_for_fpr(pv_probs[:, 1], val_labels == 0, 0.01),
+        "sensitive_context": threshold_for_fpr(pv_probs[:, 2], val_labels == 0, 0.01),
     }
     print("Seuils calibrés :", thresholds)
 
@@ -168,11 +141,68 @@ def main() -> None:
     cfg = {
         "backend": "encoder", "labels": LABELS, "base_model": args.base, "max_length": args.max_length,
         "onnx_file": "model.int8.onnx", "pad_id": int(pad_id), "pad_token": tok.pad_token or "<pad>",
-        "val_macro_f1": round(float(f1_score(pv.label_ids, pv.predictions.argmax(-1), average="macro")), 4),
+        "val_macro_f1": round(float(f1_score(val_labels, val_logits.argmax(-1), average="macro")), 4),
         "int8_agreement": round(agree / len(texts), 4), "suggested_thresholds": thresholds, "files": files,
     }
     (out / "gardefou.json").write_text(json.dumps(cfg, indent=2, ensure_ascii=False))
     print(f"Modèle prêt : GARDEFOU_MODEL_DIR={out}")
+
+
+def train(args, train_rows, val_rows, to_ds, hf_dir):
+    import inspect
+
+    import torch
+    from sklearn.metrics import f1_score
+    from transformers import (AutoModelForSequenceClassification, AutoTokenizer, DataCollatorWithPadding,
+                              Trainer, TrainingArguments)
+
+    out = Path(args.out)
+    tok = AutoTokenizer.from_pretrained(args.base)
+    enc = lambda b: tok(b["text"], truncation=True, max_length=args.max_length)
+    ds_tr, ds_va = to_ds(train_rows).map(enc, batched=True), to_ds(val_rows).map(enc, batched=True)
+
+    model = AutoModelForSequenceClassification.from_pretrained(
+        args.base, num_labels=3, id2label=dict(enumerate(LABELS)), label2id={l: i for i, l in enumerate(LABELS)},
+        ignore_mismatched_sizes=True,  # Prompt Guard a 2 classes en sortie : on remplace la tête
+    )
+
+    counts = np.bincount([LABELS.index(r["label"]) for r in train_rows], minlength=3)
+    weights = torch.tensor(counts.sum() / (3 * counts), dtype=torch.float)
+
+    class WeightedTrainer(Trainer):
+        def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None, **kw):
+            labels = inputs.pop("labels")
+            outputs = model(**inputs)
+            loss = torch.nn.functional.cross_entropy(outputs.logits, labels, weight=weights.to(outputs.logits.device))
+            return (loss, outputs) if return_outputs else loss
+
+    def metrics(p):
+        preds = p.predictions.argmax(-1)
+        return {"macro_f1": f1_score(p.label_ids, preds, average="macro")}
+
+    # Arguments compatibles transformers 4.x et 5.x (certains ont été renommés ou retirés).
+    accepted = inspect.signature(TrainingArguments.__init__).parameters
+    kw = dict(
+        output_dir=str(out / "checkpoints"), num_train_epochs=args.epochs, learning_rate=args.lr,
+        per_device_train_batch_size=args.batch, per_device_eval_batch_size=64, weight_decay=0.01,
+        eval_strategy="epoch", save_strategy="epoch", load_best_model_at_end=True,
+        metric_for_best_model="macro_f1", save_total_limit=1, seed=args.seed, report_to=[],
+        fp16=torch.cuda.is_available(), save_safetensors=True, logging_steps=50,
+    )
+    if "warmup_ratio" in accepted:
+        kw["warmup_ratio"] = 0.06
+    else:  # transformers 5 : warmup_steps < 1 est interprété comme une proportion
+        kw["warmup_steps"] = 0.06
+    if "eval_strategy" not in accepted:
+        kw["evaluation_strategy"] = kw.pop("eval_strategy")
+    targs = TrainingArguments(**{k: v for k, v in kw.items() if k in accepted})
+    tkw = {"processing_class": tok} if "processing_class" in inspect.signature(Trainer.__init__).parameters else {"tokenizer": tok}
+    trainer = WeightedTrainer(model=model, args=targs, train_dataset=ds_tr, eval_dataset=ds_va,
+                              data_collator=DataCollatorWithPadding(tok), compute_metrics=metrics, **tkw)
+    trainer.train()
+    trainer.save_model(str(hf_dir))
+    tok.save_pretrained(str(hf_dir))
+    return trainer.model, tok
 
 
 if __name__ == "__main__":

@@ -38,7 +38,7 @@ CFG = {
 
 
 def load(path: Path) -> tuple[list[str], np.ndarray]:
-    rows = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    rows = [json.loads(l) for l in path.read_text(encoding="utf-8").split("\n") if l.strip()]
     return [clean(r["text"]) for r in rows], np.array([LABELS.index(r["label"]) for r in rows])
 
 

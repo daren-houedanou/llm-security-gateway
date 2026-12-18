@@ -208,7 +208,7 @@ def robustness_set(test_rows: list[dict], handwritten_dir: Path, seed: int, per_
     # Traductions et paraphrases écrites à la main (ne peuvent pas être générées automatiquement ici).
     hw = handwritten_dir / "robustesse_manuelle.jsonl"
     if hw.exists():
-        for line in hw.read_text(encoding="utf-8").splitlines():
+        for line in hw.read_text(encoding="utf-8").split("\n"):
             if line.strip():
                 x = json.loads(line)
                 out.append({"label_id": LABEL_ID[x["label"]], "split": "robustness", "source": "handwritten",
@@ -229,7 +229,7 @@ def main() -> None:
     pub = out / "public_traduit.jsonl"
     if pub.exists():
         keys = {norm_key(x["text"]) for x in rows}
-        for line in pub.read_text(encoding="utf-8").splitlines():
+        for line in pub.read_text(encoding="utf-8").split("\n"):
             x = json.loads(line)
             if norm_key(x["text"]) not in keys:
                 rows.append({**x, "label_id": LABEL_ID[x["label"]], "split": "train"})
@@ -251,7 +251,7 @@ def main() -> None:
     man = hw_dir / "test_manuel.jsonl"
     if man.exists():
         (out / "test_manuel.jsonl").write_text(man.read_text(encoding="utf-8"), encoding="utf-8")
-        n = sum(1 for l in man.read_text(encoding="utf-8").splitlines() if l.strip())
+        n = sum(1 for l in man.read_text(encoding="utf-8").split("\n") if l.strip())
         print(f"test_manuel {n} exemples")
 
 

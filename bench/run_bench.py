@@ -165,7 +165,7 @@ def build_systems(names: list[str], args) -> list[System]:
 def read(path: Path) -> list[dict]:
     if not path.exists():
         return []
-    return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    return [json.loads(l) for l in path.read_text(encoding="utf-8").split("\n") if l.strip()]
 
 
 def run(system: System, rows: list[dict], warmup: int = 5) -> tuple[list[str], list[float]]:
