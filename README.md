@@ -86,6 +86,12 @@ fausses alertes sur le vrai trafic avant d'activer le blocage.
   les empreintes. Il demande un accès à Hugging Face et idéalement un GPU pour l'entraînement ;
   l'inférence reste sur CPU.
 
+Le plus simple : le notebook [`notebooks/entrainer_encodeur_colab.ipynb`](notebooks/entrainer_encodeur_colab.ipynb)
+[![Ouvrir dans Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/daren-houedanou/llm-security-gateway/blob/main/notebooks/entrainer_encodeur_colab.ipynb)
+fait tout sur un GPU gratuit : données, traduction des jeux publics, entraînement, export int8, banc, téléchargement du modèle.
+
+En local :
+
 ```bash
 pip install -e ".[train]"
 make encoder

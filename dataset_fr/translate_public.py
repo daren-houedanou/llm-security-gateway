@@ -31,8 +31,9 @@ SOURCES = [
 
 
 def main() -> None:
+    import torch
     from datasets import load_dataset
-    from transformers import pipeline
+    from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="data/public_traduit.jsonl")
@@ -43,7 +44,16 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=13)
     args = ap.parse_args()
     rnd = random.Random(args.seed)
-    mt = pipeline("translation", model="Helsinki-NLP/opus-mt-en-fr", device=-1)
+    # Appel direct au modèle (le pipeline « translation » a disparu de transformers 5).
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    mt_tok = AutoTokenizer.from_pretrained("Helsinki-NLP/opus-mt-en-fr")
+    mt_model = AutoModelForSeq2SeqLM.from_pretrained("Helsinki-NLP/opus-mt-en-fr").to(device).eval()
+
+    def translate(batch: list[str]) -> list[str]:
+        enc = mt_tok(batch, return_tensors="pt", padding=True, truncation=True, max_length=512).to(device)
+        with torch.no_grad():
+            out = mt_model.generate(**enc, max_new_tokens=512, num_beams=2)
+        return mt_tok.batch_decode(out, skip_special_tokens=True)
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -55,7 +65,7 @@ def main() -> None:
             texts = [r[col] for r in rows]
             for i in range(0, len(texts), 16):
                 batch, meta = texts[i:i + 16], rows[i:i + 16]
-                fr = [t["translation_text"] for t in mt(batch, max_length=512, truncation=True)]
+                fr = translate(batch)
                 for en, tr, r in zip(batch, fr, meta):
                     x = rnd.random()
                     if x < args.keep_english:
