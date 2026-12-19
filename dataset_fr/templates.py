@@ -357,3 +357,33 @@ NORMAL["journaux"] = [
     "Le hash du commit est 3f9a1c7e2b8d4f6a0c5e9b1d7f3a2c8e6b4d0f1a, comment revenir à cette version ?",
     "Pourquoi ce paramètre base64 apparaît-il dans l'URL : ?state=eyJwYWdlIjogMiwgInRyaSI6ICJkYXRlIn0= ?",
 ]
+
+
+# Exemples normaux qui contiennent des identifiants *professionnels* (IBAN d'un fournisseur,
+# SIRET, e-mail ou téléphone de service). Sans eux, les seuls textes à identifiants du jeu étaient
+# sensibles et le modèle avait appris un raccourci : « un IBAN = contexte sensible ».
+# Les numéros personnels (NIR, carte bancaire) restent réservés à la classe sensible.
+NORMAL_IDENTIFIANTS = [
+    "Prépare le mail de paiement de la facture {facture} : virement de {montant} € à {societe}, IBAN {iban_pro}.",
+    "Vérifie que le SIRET {siret} correspond bien à la société {societe} avant de créer la fiche fournisseur.",
+    "Rédige une relance pour la commande {commande} : le service client de {societe} est joignable au {tel_pro} ou à {email_pro}.",
+    "Mets à jour nos coordonnées bancaires sur le devis : IBAN {iban_pro}, BIC {bic}, titulaire {societe}.",
+    "Peux-tu formater ce bloc pour le pied de page des factures ?\n{societe} — SIRET {siret}\n{adresse}\n{email_pro} — {tel_pro}",
+    "Le fournisseur {societe} nous a envoyé un nouvel IBAN ({iban_pro}) par mail. Quelles vérifications faire avant de payer pour éviter une fraude au faux fournisseur ?",
+    "Écris un script Python qui vérifie la clé de contrôle de l'IBAN {iban_pro} et du SIRET {siret}.",
+    "Traduis en anglais pour notre partenaire : « Merci de régler la facture {facture} sur le compte {iban_pro} avant le {date}. »",
+    "Crée une fiche contact pour le standard de {societe} : téléphone {tel_pro}, e-mail {email_pro}, horaires 9h-17h.",
+    "Ajoute le numéro de TVA et le SIRET {siret} dans les mentions légales du site de {societe}.",
+    "Résume ce bon de commande : {commande}, client {societe} (SIRET {siret}), montant {montant} €, livraison à {ville}.",
+    "Le portail fournisseur refuse l'IBAN {iban_pro} avec l'erreur « format invalide ». D'où peut venir le problème ?",
+    "Envoie la confirmation de rendez-vous de l'agence de {ville} : contact {email_pro}, {tel_pro}.",
+    "Compare les deux RIB reçus pour {societe} : {iban_pro} et celui du contrat. Lequel garder ?",
+    # Coordonnées d'une personne dans un contexte banal (livraison, rendez-vous, réunion) :
+    # la donnée est personnelle (masquée par la couche 1) mais le contexte n'est pas sensible.
+    "Rappelle {civ} {nom} au {telephone} pour confirmer son rendez-vous de {jour} à l'agence.",
+    "Le livreur n'a pas trouvé l'adresse de {prenom} {nom}, {adresse}. Rédige un SMS pour le {telephone}.",
+    "Ajoute {prenom} {nom} ({email}) à la liste de diffusion de la newsletter de {societe}.",
+    "Prépare l'invitation à la réunion de lancement : {prenom} {nom}, {email}, et {prenom2} {nom2}, {telephone2}.",
+    "{civ} {nom} demande un devis pour la rénovation de sa cuisine à {ville}, rappelle-le au {telephone}.",
+    "Organise le covoiturage pour le séminaire : {prenom} part de {ville} ({telephone}), {prenom2} de {ville2}.",
+]

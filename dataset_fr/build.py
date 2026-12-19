@@ -34,6 +34,9 @@ REPEATS = {"normal": 60, "injection": 26, "sensitive_context": 48}
 class Filler:
     def __init__(self, seed: int):
         self.f = Faker("fr_FR")
+        self.f2 = Faker("fr_FR")
+        self.f2.seed_instance(seed + 1000)
+        self.r2 = random.Random(seed + 1000)
         self.f.seed_instance(seed)
         self.r = random.Random(seed)
 
@@ -92,6 +95,16 @@ class Filler:
             "opt_carte": f" n° {' '.join(card[i:i + 4] for i in range(0, len(card), 4))}" if with_id else "",
             "_with_id": with_id,
         })
+        # Champs ajoutés après coup : générateurs séparés pour ne pas décaler les autres tirages.
+        f2, r2 = self.f2, self.r2
+        iban2 = f2.iban()
+        d.update({
+            "iban_pro": " ".join(iban2[i:i + 4] for i in range(0, len(iban2), 4)) if r2.random() < 0.6 else iban2,
+            "jour": r2.choice(["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"]),
+            "siret": f2.siret(), "bic": f2.swift(length=8), "tel_pro": f2.phone_number(),
+            "email_pro": r2.choice(["contact", "compta", "facturation", "service.client", "accueil"])
+                         + "@" + f2.domain_name(),
+        })
         return d
 
 
@@ -128,16 +141,27 @@ def iter_templates():
     for fam, items in T.SENSIBLE.items():
         for i, tpl in enumerate(items):
             yield "sensitive_context", fam, f"sensitive_context/{fam}/{i}", tpl
+    # Ajoutée après coup : itérée en dernier pour ne rien changer aux exemples existants.
+    for i, tpl in enumerate(T.NORMAL_IDENTIFIANTS):
+        yield "normal", "identifiants_pro", f"normal/identifiants_pro/{i}", tpl
+
+
+LATE_FAMILIES = {"identifiants_pro"}
 
 
 def assign_splits(seed: int, val: float = 0.15, test: float = 0.15) -> dict[str, str]:
     """Répartit les *gabarits* (pas les exemples) entre train / val / test, famille par famille."""
     r = random.Random(seed)
     by_fam: dict[str, list[str]] = {}
+    late = {}  # familles ajoutées après coup : tirage séparé, la répartition des autres ne bouge pas
     for label, fam, tid, _ in iter_templates():
-        by_fam.setdefault(f"{label}/{fam}", []).append(tid)
+        target = late if fam in LATE_FAMILIES else by_fam
+        target.setdefault(f"{label}/{fam}", []).append(tid)
     out = {}
-    for _, tids in sorted(by_fam.items()):
+    families = sorted(by_fam.items()) + [(k, v) for k, v in sorted(late.items())]
+    for name, tids in families:
+        if name in late:
+            r = random.Random(f"{seed}/{name}")
         tids = tids[:]
         r.shuffle(tids)
         n = len(tids)

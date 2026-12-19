@@ -39,6 +39,8 @@ class System:
 
 
 class RegexSystem(System):
+    """Approche naïve : tout identifiant ou secret détecté = donnée sensible."""
+
     name = "Regex seules (couche 1)"
 
     def __init__(self):
@@ -99,13 +101,16 @@ class GardeFouSystem(System):
         return GardeFouSystem(self.model_dir, self.name, force_cpu=True) if self.m.on_gpu() else None
 
     def predict(self, text):
-        r = self.rx.predict(text)
-        if r == "injection":
-            return r
+        # Comme le proxy : un identifiant (IBAN, téléphone...) est masqué puis transmis, il ne fait
+        # pas du texte un « contexte sensible ». Seules les règles d'injection et les secrets
+        # (bloqués par les politiques) changent la classe.
+        cats = {f.category for f in self.rx.scan(text)}
+        if "injection" in cats:
+            return "injection"
         m = self.m.predict(text)
         if m != "normal":
             return m
-        return r
+        return "sensitive_context" if "secret" in cats else "normal"
 
 
 class PromptGuardSystem(System):

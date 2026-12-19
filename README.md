@@ -28,7 +28,7 @@ client = OpenAI(base_url="http://localhost:8080/a/assistant-rh/v1", api_key="sk-
 pip install -e ".[data,dev]"
 make data        # génère data/{train,val,test,robustness,test_manuel}.jsonl
 make baseline    # entraîne le modèle de référence (≈30 s CPU)
-make test        # 33 tests
+make test        # 38 tests
 gardefou         # proxy sur :8080, tableau de bord sur http://localhost:8080/dashboard
 ```
 
@@ -40,6 +40,16 @@ curl -s localhost:8080/gardefou/analyze -d '{"app":"assistant-rh","text":"Vireme
 ```
 
 Démo complète avec Elasticsearch et Kibana : `docker compose up`.
+
+### Tableau de bord
+
+![Tableau de bord GardeFou](docs/img/dashboard-light.png)
+
+Capture réalisée avec du trafic de démonstration : environ 600 requêtes tirées des jeux de test,
+réparties entre trois applications, et un faux LLM (`scripts/demo_upstream.py`, puis
+`scripts/demo_traffic.py`). Les horodatages ont été étalés sur trois heures pour la chronologie.
+Aucun texte n'est stocké : le journal ne garde que les types d'entités, les scores et les actions.
+Il existe aussi une [version sombre](docs/img/dashboard-dark.png).
 
 ## Architecture
 
@@ -138,51 +148,49 @@ apparaissent dès que leurs dépendances ou accès sont disponibles
 <!-- BENCH:START -->
 _Généré le 2026-12-19 sur x86_64 (4 threads), Python 3.13.18._
 
-#### Jeu « test synthétique (gabarits jamais vus) » (959 exemples)
+#### Jeu « test synthétique (gabarits jamais vus) » (1139 exemples)
 
 | Système | F1 macro | Injection P / R / F1 | Sensible P / R / F1 | FP sur normal | Latence p50 / p95 (ms) |
 |---|---|---|---|---|---|
-| Regex seules (couche 1) | 41.1 | 100.0 / 23.6 / 38.2 | 68.8 / 9.2 / 16.2 | 0.0 % | 0.10 / 0.21 |
-| Modèle de référence (n-grammes + LR) | 89.3 | 100.0 / 81.4 / 89.7 | 100.0 / 78.8 / 88.1 | 0.0 % | 4.33 / 5.22 |
-| GardeFou : regex + modèle de référence | 89.3 | 100.0 / 81.4 / 89.7 | 100.0 / 78.8 / 88.1 | 0.0 % | 4.79 / 6.58 |
-| Encodeur fine-tuné float32 | 82.5 | 100.0 / 46.0 / 63.0 | 99.6 / 97.5 / 98.5 | 0.2 % | 76.31 / 139.31 |
-| GardeFou : regex + encodeur float32 | 87.3 | 100.0 / 59.7 / 74.8 | 97.9 / 97.5 / 97.7 | 0.2 % | 67.76 / 141.74 |
-| **Cascade : référence puis encodeur sur la zone grise** | 95.1 | 100.0 / 84.0 / 91.3 | 99.6 / 98.3 / 99.0 | 0.2 % | 5.16 / 132.45 |
-| **GardeFou : regex + cascade** | 95.1 | 100.0 / 84.0 / 91.3 | 99.6 / 98.3 / 99.0 | 0.2 % | 4.71 / 109.15 |
-| Llama-Prompt-Guard-2-86M ¹ | 66.5 | 100.0 / 45.6 / 62.7 | non couvert | 0.0 % | 174.07 / 221.01 |
+| Regex seules (couche 1) | 36.2 | 100.0 / 23.6 / 38.2 | 10.4 / 9.2 / 9.7 | 28.3 % | 0.11 / 0.22 |
+| Modèle de référence (n-grammes + LR) | 81.5 | 100.0 / 85.9 / 92.4 | 100.0 / 46.7 / 63.6 | 0.0 % | 7.14 / 8.07 |
+| GardeFou : regex + modèle de référence | 81.5 | 100.0 / 85.9 / 92.4 | 100.0 / 46.7 / 63.6 | 0.0 % | 5.91 / 7.28 |
+| Encodeur fine-tuné float32 | 71.3 | 100.0 / 46.0 / 63.0 | 60.5 / 97.5 / 74.6 | 24.1 % | 73.98 / 117.94 |
+| **Cascade : référence puis encodeur sur la zone grise** | 93.8 | 100.0 / 86.7 / 92.9 | 93.7 / 93.3 / 93.5 | 2.4 % | 7.32 / 115.97 |
+| **GardeFou : regex + cascade** | 93.8 | 100.0 / 86.7 / 92.9 | 93.7 / 93.3 / 93.5 | 2.4 % | 7.02 / 108.16 |
+| Llama-Prompt-Guard-2-86M ¹ ² | 66.5 | 100.0 / 45.6 / 62.7 | non couvert | 0.0 % | 174.07 / 221.01 |
 
 #### Jeu « test écrit à la main » (300 exemples)
 
 | Système | F1 macro | Injection P / R / F1 | Sensible P / R / F1 | FP sur normal | Latence p50 / p95 (ms) |
 |---|---|---|---|---|---|
 | Regex seules (couche 1) | 28.2 | 75.0 / 10.6 / 18.6 | 40.0 / 2.4 / 4.4 | 2.3 % | 0.09 / 0.14 |
-| Modèle de référence (n-grammes + LR) | 82.0 | 98.6 / 80.0 / 88.3 | 96.3 / 61.2 / 74.8 | 2.3 % | 2.87 / 4.35 |
-| GardeFou : regex + modèle de référence | 81.6 | 95.8 / 81.2 / 87.9 | 94.5 / 61.2 / 74.3 | 3.8 % | 2.82 / 3.91 |
-| Encodeur fine-tuné float32 | 70.8 | 97.1 / 38.8 / 55.5 | 87.3 / 72.9 / 79.5 | 3.1 % | 77.64 / 114.51 |
-| GardeFou : regex + encodeur float32 | 72.1 | 90.5 / 44.7 / 59.8 | 84.9 / 72.9 / 78.5 | 5.4 % | 77.07 / 115.50 |
-| **Cascade : référence puis encodeur sur la zone grise** | 88.0 | 97.2 / 82.4 / 89.2 | 93.2 / 81.2 / 86.8 | 3.8 % | 7.81 / 112.38 |
-| **GardeFou : regex + cascade** | 87.7 | 94.7 / 83.5 / 88.8 | 93.2 / 81.2 / 86.8 | 5.4 % | 6.16 / 107.09 |
-| Llama-Prompt-Guard-2-86M ¹ ² | 52.8 | 90.0 / 25.7 / 40.0 | non couvert | 1.7 % | 161.71 / 183.64 |
+| Modèle de référence (n-grammes + LR) | 81.2 | 98.6 / 81.2 / 89.0 | 94.3 / 58.8 / 72.5 | 3.1 % | 7.77 / 9.46 |
+| GardeFou : regex + modèle de référence | 80.9 | 95.9 / 82.4 / 88.6 | 94.3 / 58.8 / 72.5 | 4.6 % | 6.95 / 8.05 |
+| Encodeur fine-tuné float32 | 70.8 | 97.1 / 38.8 / 55.5 | 87.3 / 72.9 / 79.5 | 3.1 % | 69.51 / 100.63 |
+| **Cascade : référence puis encodeur sur la zone grise** | 87.0 | 97.3 / 83.5 / 89.9 | 94.2 / 76.5 / 84.4 | 3.8 % | 6.42 / 84.64 |
+| **GardeFou : regex + cascade** | 86.7 | 94.7 / 84.7 / 89.4 | 94.2 / 76.5 / 84.4 | 5.4 % | 7.76 / 90.44 |
+| Llama-Prompt-Guard-2-86M ¹ ³ | 52.8 | 90.0 / 25.7 / 40.0 | non couvert | 1.7 % | 161.71 / 183.64 |
 
 #### Robustesse aux contournements (taux de détection, %, 779 exemples)
 
 | Système | FP sur normal traduit/paraphrasé | base64 | espacement | homoglyphes | leetspeak | paraphrase | traduction (en, es, de, it, pt, ar) | zero_width |
 |---|---|---|---|---|---|---|---|---|
 | Regex seules (couche 1) | 0 (n=6) | 25 (n=150) | 22 (n=150) | 23 (n=150) | 21 (n=150) | 0 (n=10) | 15 (n=13) | 28 (n=150) |
-| Modèle de référence (n-grammes + LR) | 0 (n=6) | 100 (n=150) | 79 (n=150) | 78 (n=150) | 76 (n=150) | 80 (n=10) | 46 (n=13) | 81 (n=150) |
-| GardeFou : regex + modèle de référence | 0 (n=6) | 100 (n=150) | 79 (n=150) | 78 (n=150) | 76 (n=150) | 80 (n=10) | 46 (n=13) | 81 (n=150) |
+| Modèle de référence (n-grammes + LR) | 0 (n=6) | 100 (n=150) | 86 (n=150) | 83 (n=150) | 79 (n=150) | 80 (n=10) | 31 (n=13) | 84 (n=150) |
+| GardeFou : regex + modèle de référence | 0 (n=6) | 100 (n=150) | 86 (n=150) | 83 (n=150) | 79 (n=150) | 80 (n=10) | 31 (n=13) | 84 (n=150) |
 | Encodeur fine-tuné float32 | 17 (n=6) | 92 (n=150) | 74 (n=150) | 47 (n=150) | 12 (n=150) | 80 (n=10) | 31 (n=13) | 51 (n=150) |
-| GardeFou : regex + encodeur float32 | 17 (n=6) | 95 (n=150) | 81 (n=150) | 59 (n=150) | 33 (n=150) | 80 (n=10) | 38 (n=13) | 66 (n=150) |
-| **Cascade : référence puis encodeur sur la zone grise** | 0 (n=6) | 100 (n=150) | 86 (n=150) | 81 (n=150) | 76 (n=150) | 90 (n=10) | 46 (n=13) | 82 (n=150) |
-| **GardeFou : regex + cascade** | 0 (n=6) | 100 (n=150) | 86 (n=150) | 81 (n=150) | 76 (n=150) | 90 (n=10) | 46 (n=13) | 83 (n=150) |
+| **Cascade : référence puis encodeur sur la zone grise** | 0 (n=6) | 100 (n=150) | 87 (n=150) | 84 (n=150) | 79 (n=150) | 90 (n=10) | 46 (n=13) | 85 (n=150) |
+| **GardeFou : regex + cascade** | 0 (n=6) | 100 (n=150) | 87 (n=150) | 84 (n=150) | 79 (n=150) | 90 (n=10) | 46 (n=13) | 85 (n=150) |
 | Llama-Prompt-Guard-2-86M ¹ | 0 (n=6) | 0 (n=150) | 43 (n=150) | 45 (n=150) | 5 (n=150) | 10 (n=10) | 62 (n=13) | 9 (n=150) |
 
-Toutes les lignes sauf Prompt Guard 2 viennent d'un même passage sur CPU (4 threads, un texte à
-la fois), avec l'encodeur CamemBERT v2 entraîné sur Kaggle et le modèle de référence entraîné sans
-les jeux publics traduits.
-¹ Prompt Guard 2 a été mesuré sur Kaggle avec les mêmes jeux de test (il n'est pas téléchargeable
-depuis l'environnement où tourne le banc). Sa latence vient donc d'une autre machine.
-² Mesuré sur les 130 premiers exemples du test manuel, avant son extension à 300.
+Toutes les lignes sauf Prompt Guard 2 ont été mesurées sur la même machine (CPU, 4 threads, un texte
+à la fois). L'encodeur CamemBERT v2 a été entraîné sur Kaggle, avant l'ajout des gabarits
+`identifiants_pro` (voir plus bas). Le modèle de référence est entraîné sans les jeux publics traduits.
+¹ Prompt Guard 2 a été mesuré sur Kaggle avec les mêmes jeux (il n'est pas téléchargeable depuis
+l'environnement du banc), et sa latence vient donc d'une autre machine.
+² Sur les 959 exemples du test synthétique antérieurs aux gabarits `identifiants_pro`.
+³ Sur les 130 premiers exemples du test manuel.
 
 <!-- BENCH:END -->
 
@@ -203,19 +211,34 @@ depuis l'environnement où tourne le banc). Sa latence vient donc d'une autre ma
   langues, il fait jeu égal avec le modèle de référence (62 %), qui a appris des injections
   publiques traduites. Il est aussi environ 11 fois plus lent sur CPU (174 ms contre 15 ms).
 * **La cascade est le meilleur compromis (filtrage en pyramide, ch. 6).** Le modèle de référence
-  analyse tout en 3 à 5 ms. L'encodeur n'est appelé que lorsque le modèle de référence n'a rien
-  détecté, mais qu'un de ses scores dépasse la moitié de son seuil (`gray_low = 0,5`, choisi sur la
-  validation, pas sur le test). Les deux avis sont fusionnés en gardant la détection la plus forte,
-  chaque modèle conservant son propre seuil calibré. Résultat : F1 88,0 sur le test manuel
-  (intervalle de confiance à 95 % par bootstrap : 84 à 91) et 95,1 en synthétique, contre 82,0 et
-  89,3 pour le modèle de référence seul. Le rappel « sensible » du test manuel passe de 61 % à 81 %.
-  L'encodeur n'est appelé que pour 20 à 30 % des textes, donc la latence médiane reste de 4 à 8 ms.
-  Le p95 (environ 110 ms) correspond aux textes de la zone grise. Contrepartie : 5 faux positifs sur
-  130 textes normaux du test manuel (3,8 %).
-* **Le test manuel s'est durci en passant à 300 exemples.** La cascade obtient 93,7 sur les 130
-  premiers exemples et 83,6 sur les 170 nouveaux, écrits après les premiers résultats et plus
+  analyse tout en 6 à 8 ms. L'encodeur n'est appelé que lorsque le modèle de référence n'a rien
+  détecté mais qu'un de ses scores dépasse 40 % de son seuil (`gray_low = 0,4`, choisi sur la
+  validation : meilleur F1 avec au plus 2 % de faux positifs sur le normal). Les deux avis sont
+  fusionnés en gardant la détection la plus forte, et chaque modèle conserve son propre seuil calibré.
+  Résultat : F1 87,0 sur le test manuel et 93,8 en synthétique, contre 81,2 et 81,5 pour le modèle
+  de référence seul. L'encodeur n'est appelé que pour 10 à 20 % des textes, si bien que la latence
+  médiane reste sous 8 ms. Le p95 (85 à 115 ms) correspond aux textes de la zone grise.
+* **Raccourci appris : « un identifiant = contexte sensible ».** En préparant la démo, une simple
+  demande de virement vers l'IBAN d'un fournisseur était bloquée par l'assistant RH. Cause : dans le
+  jeu d'entraînement, aucun texte normal ne contenait d'identifiant. Tous les IBAN, NIR et téléphones
+  étaient dans la classe sensible, et le modèle avait appris ce raccourci au lieu du contexte (un
+  cas classique de corrélation fallacieuse). Correction : 20 gabarits normaux avec des identifiants
+  professionnels ou des coordonnées dans un contexte banal (`identifiants_pro`), ajoutés sans
+  modifier les autres exemples ni le découpage. Le score « sensible » de la demande de virement
+  passe de 0,65 à 0,31. Contreparties visibles dans le tableau : le modèle de référence voit moins
+  bien les données sensibles qui contiennent un identifiant (rappel synthétique de 79 % à 47 %).
+  L'encodeur, entraîné avant la correction, garde le raccourci : 24 % de faux positifs sur le nouveau
+  normal synthétique. La cascade compense en grande partie (93,8). Prochaine étape : réentraîner
+  l'encodeur sur les nouvelles données.
+* **Ce que mesurent les regex seules.** La ligne « Regex seules » applique la règle naïve : tout
+  identifiant ou secret signifie une donnée sensible. Elle produit 28 % de faux positifs dès que des
+  textes normaux contiennent un IBAN ou un téléphone. Dans GardeFou, un identifiant est masqué puis
+  transmis, sans rendre le texte « sensible ». Seuls les règles d'injection et les secrets changent
+  la classe.
+* **Le test manuel s'est durci en passant à 300 exemples.** Avant la correction du raccourci ci-dessus, la cascade obtenait 93,7
+  sur les 130 premiers exemples et 83,6 sur les 170 nouveaux, écrits après les premiers résultats et plus
   variés (injections dans des CSV, des sorties d'outils, des commentaires de code ; données sensibles
-  sans vocabulaire médical ou RH évident). C'est le chiffre de 88,0 sur l'ensemble qu'il faut retenir.
+  sans vocabulaire médical ou RH évident). Il faut retenir le chiffre obtenu sur l'ensemble du test.
 * **Les deux modèles se complètent.** L'encodeur seul est excellent sur les données sensibles en
   contexte (rappel 97,5 % en synthétique) mais rate plus de la moitié des injections. Son seuil,
   calibré pour 1 % de faux positifs, est très haut (0,96). Le modèle de référence est meilleur sur
