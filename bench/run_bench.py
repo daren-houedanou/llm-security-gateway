@@ -158,6 +158,8 @@ def build_systems(names: list[str], args) -> list[System]:
         "gardefou": lambda: GardeFouSystem(args.baseline, "GardeFou : regex + modèle de référence"),
         "encoder": lambda: ModelSystem(args.encoder, "Encodeur fine-tuné int8"),
         "gardefou-encoder": lambda: GardeFouSystem(args.encoder, "GardeFou : regex + encodeur int8"),
+        "cascade": lambda: ModelSystem(args.cascade, "Cascade : référence puis encodeur sur la zone grise"),
+        "gardefou-cascade": lambda: GardeFouSystem(args.cascade, "GardeFou : regex + cascade"),
         "promptguard": lambda: PromptGuardSystem(args.promptguard),
         "llmguard": lambda: LLMGuardSystem(),
         "judge": lambda: JudgeSystem(),
@@ -262,6 +264,7 @@ def main() -> None:
     ap.add_argument("--systems", default="regex,baseline,gardefou,encoder,gardefou-encoder")
     ap.add_argument("--baseline", default="models/baseline")
     ap.add_argument("--encoder", default="models/encoder")
+    ap.add_argument("--cascade", default="models/cascade")
     ap.add_argument("--promptguard", default="meta-llama/Llama-Prompt-Guard-2-86M")
     ap.add_argument("--out", default="bench/results")
     ap.add_argument("--update-readme", action="store_true")

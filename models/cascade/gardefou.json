@@ -1,0 +1,7 @@
+{
+  "backend": "cascade",
+  "primary": "../baseline",
+  "secondary": "../encoder",
+  "gray_low": 0.5,
+  "note": "Filtrage en pyramide : modèle de référence sur tout, encodeur seulement sur sa zone grise. gray_low choisi sur la validation."
+}
