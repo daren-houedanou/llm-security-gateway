@@ -8,3 +8,4 @@ data/public_traduit.jsonl
 *.onnx
 .env
 .pytest_cache/
+*.egg-info/

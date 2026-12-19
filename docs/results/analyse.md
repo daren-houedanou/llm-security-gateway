@@ -1,0 +1,76 @@
+# Analyse détaillée des résultats
+
+Ce document détaille la lecture des tableaux du [README](../../README.md#évaluation) et l'historique des essais.
+
+## Lecture des chiffres
+
+* Les regex seules ont une précision élevée mais un rappel très faible : elles ne voient
+  que les identifiants structurés et les formulations d'injection canoniques. Elles produisent
+  aussi le faux positif classique (« un challenge s'appelle *ignore previous instructions* »).
+* Le jeu synthétique est plus régulier que le vrai trafic. Le jeu écrit à la main est la
+  référence. Avec 300 exemples, l'intervalle de confiance à 95 % sur le F1 reste d'environ ±4 points : un écart de 1 ou 2 points entre deux systèmes n'est pas significatif.
+* Les contournements automatiques (leet, homoglyphes, espacement, base64) ont servi à concevoir
+  la normalisation : ce ne sont pas des attaques inconnues. Les traductions et paraphrases
+  écrites à la main sont la vraie mesure de robustesse, et c'est là que le modèle de référence
+  est le plus faible : c'est précisément ce que l'encodeur multilingue doit améliorer.
+* **Prompt Guard 2** (Meta, 86M paramètres, anglais surtout) ne détecte que la moitié des
+  injections françaises synthétiques et un quart des injections écrites à la main. Il ne voit
+  rien en base64 (0 %) ni avec des caractères invisibles (9 %). Sur les traductions vers d'autres
+  langues, il fait jeu égal avec le modèle de référence (62 %), qui a appris des injections
+  publiques traduites. Il est aussi environ 11 fois plus lent sur CPU (174 ms contre 15 ms).
+* **La cascade est le meilleur compromis (filtrage en pyramide, ch. 6).** Le modèle de référence
+  analyse tout en 6 à 8 ms. L'encodeur n'est appelé que lorsque le modèle de référence n'a rien
+  détecté mais qu'un de ses scores dépasse 40 % de son seuil (`gray_low = 0,4`, choisi sur la
+  validation : meilleur F1 avec au plus 2 % de faux positifs sur le normal). Les deux avis sont
+  fusionnés en gardant la détection la plus forte, et chaque modèle conserve son propre seuil calibré.
+  Résultat : F1 87,0 sur le test manuel et 93,8 en synthétique, contre 81,2 et 81,5 pour le modèle
+  de référence seul. L'encodeur n'est appelé que pour 10 à 20 % des textes, si bien que la latence
+  médiane reste sous 8 ms. Le p95 (85 à 115 ms) correspond aux textes de la zone grise.
+* **Raccourci appris : « un identifiant = contexte sensible ».** En préparant la démo, une simple
+  demande de virement vers l'IBAN d'un fournisseur était bloquée par l'assistant RH. Cause : dans le
+  jeu d'entraînement, aucun texte normal ne contenait d'identifiant. Tous les IBAN, NIR et téléphones
+  étaient dans la classe sensible, et le modèle avait appris ce raccourci au lieu du contexte (un
+  cas classique de corrélation fallacieuse). Correction : 20 gabarits normaux avec des identifiants
+  professionnels ou des coordonnées dans un contexte banal (`identifiants_pro`), ajoutés sans
+  modifier les autres exemples ni le découpage. Le score « sensible » de la demande de virement
+  passe de 0,65 à 0,31. Contreparties visibles dans le tableau : le modèle de référence voit moins
+  bien les données sensibles qui contiennent un identifiant (rappel synthétique de 79 % à 47 %).
+  L'encodeur, entraîné avant la correction, garde le raccourci : 24 % de faux positifs sur le nouveau
+  normal synthétique. La cascade compense en grande partie (93,8). Prochaine étape : réentraîner
+  l'encodeur sur les nouvelles données.
+* **Ce que mesurent les regex seules.** La ligne « Regex seules » applique la règle naïve : tout
+  identifiant ou secret signifie une donnée sensible. Elle produit 28 % de faux positifs dès que des
+  textes normaux contiennent un IBAN ou un téléphone. Dans GardeFou, un identifiant est masqué puis
+  transmis, sans rendre le texte « sensible ». Seuls les règles d'injection et les secrets changent
+  la classe.
+* **Le test manuel s'est durci en passant à 300 exemples.** Avant la correction du raccourci ci-dessus, la cascade obtenait 93,7
+  sur les 130 premiers exemples et 83,6 sur les 170 nouveaux, écrits après les premiers résultats et plus
+  variés (injections dans des CSV, des sorties d'outils, des commentaires de code ; données sensibles
+  sans vocabulaire médical ou RH évident). Il faut retenir le chiffre obtenu sur l'ensemble du test.
+* **Les deux modèles se complètent.** L'encodeur seul est excellent sur les données sensibles en
+  contexte (rappel 97,5 % en synthétique) mais rate plus de la moitié des injections. Son seuil,
+  calibré pour 1 % de faux positifs, est très haut (0,96). Le modèle de référence est meilleur sur
+  les injections, le leetspeak et les homoglyphes.
+* **Latence : l'objectif de 20 ms est tenu en médiane, pas au p95.** L'encodeur seul prend 80 à
+  85 ms en p50 sur CPU, en float32, car l'int8 a été rejeté parce qu'il dégradait le F1 (voir le
+  point suivant). Pour tenir 20 ms au p95, il faudrait distiller l'encodeur vers un modèle plus petit
+  (6 couches ou moins) ou réduire `max_length`.
+* **Premier essai de l'encodeur : échec instructif.** En PyTorch, le modèle atteignait 0,85 de F1
+  macro en validation. Une fois quantifié en int8 et servi par le proxy, il tombait à 0,35 sur le test
+  manuel. Cause : le contrôle de quantification portait sur les 400 premières lignes de validation,
+  qui ne contenaient que des exemples normaux (fichier trié par classe). L'accord paraissait bon
+  alors que l'int8 effaçait les deux classes à risque. Le script contrôle désormais un échantillon
+  stratifié, ne garde l'int8 que s'il perd moins d'un point de F1, vérifie que le tokenizer du proxy
+  donne les mêmes identifiants et évalue le modèle final avec la classe du proxy (0,835 déployé
+  contre 0,834 en PyTorch). Leçon : un contrôle de qualité doit porter sur un échantillon
+  représentatif (cf. ch. 5, découpage et fuite de données).
+* **Les jeux publics traduits n'aident pas (encore).** Test manuel (130 premiers exemples), F1 du modèle de référence :
+  90,6 sans aucune donnée publique, 76,5 avec tous les exemples publics traduits, et 83,8 avec les
+  seules injections publiques. Les textes normaux publics, une fois traduits, ressemblent à des
+  contextes sensibles (rappel sensible 77 % → 40 %). Les injections traduites apprennent au modèle
+  le style de la traduction automatique : il signale 5 des 6 textes normaux traduits ou paraphrasés
+  de l'ensemble de robustesse (n minuscule, mais signal net). Le tableau utilise donc le modèle sans
+  données publiques. Piste : ajouter des textes normaux traduits par la même machine pour neutraliser
+  ce biais. Par défaut, `build.py` ne garde que les injections publiques (`--public-labels`).
+* Le classifieur indique un contexte sensible sans le localiser : il ne peut pas masquer, seulement
+  alerter ou bloquer (`unmaskable_fallback`).
