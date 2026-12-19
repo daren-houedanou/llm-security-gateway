@@ -138,7 +138,9 @@ class OnnxEncoderClassifier(BaseClassifier):
         self.chunk_chars = int(cfg.get("chunk_chars", self.max_length * 4))
         self.tok = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
         self.tok.enable_truncation(self.max_length)
-        self.tok.enable_padding(pad_id=int(cfg.get("pad_id", 0)), pad_token=cfg.get("pad_token", "<pad>"))
+        fixed = int(cfg.get("fixed_length", 0) or 0)  # graphe ONNX exporté à longueur fixe
+        self.tok.enable_padding(pad_id=int(cfg.get("pad_id", 0)), pad_token=cfg.get("pad_token", "<pad>"),
+                                length=fixed or None)
         so = ort.SessionOptions()
         so.intra_op_num_threads = int(cfg.get("threads", 0)) or 0
         so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL

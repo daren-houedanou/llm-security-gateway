@@ -93,14 +93,10 @@ def main() -> None:
 
     # ---------------- export ONNX
     model = model.eval().cpu()
-    dummy = tok(["exemple de texte"], return_tensors="pt", padding="max_length", max_length=32, truncation=True)
-    input_names = [n for n in ("input_ids", "attention_mask", "token_type_ids") if n in dummy]
     onnx_fp32 = out / "model.onnx"
-    torch.onnx.export(
-        model, tuple(dummy[n] for n in input_names), str(onnx_fp32), input_names=input_names,
-        output_names=["logits"], opset_version=18, do_constant_folding=True,
-        dynamic_axes={**{n: {0: "batch", 1: "seq"} for n in input_names}, "logits": {0: "batch"}},
-    )
+    fixed_len = export_onnx(model, tok, onnx_fp32, val_texts, args.max_length)
+    input_names = [n for n in ("input_ids", "attention_mask", "token_type_ids")
+                   if n in tok(["x"], return_tensors="pt")]
 
     # Un seul fichier ONNX (l'exporteur récent sépare les poids dans model.onnx.data).
     import onnx
@@ -146,7 +142,8 @@ def main() -> None:
                                 op_types_to_quantize=["MatMul"]),
         "int8_tout": dict(weight_type=QuantType.QInt8, per_channel=True),
     }
-    feeds = lambda batch: {k: v for k, v in tok(batch, return_tensors="np", padding=True, truncation=True,
+    pad_mode = "max_length" if fixed_len else True
+    feeds = lambda batch: {k: v for k, v in tok(batch, return_tensors="np", padding=pad_mode, truncation=True,
                                                 max_length=args.max_length).items() if k in input_names}
     # Contrôle sur un échantillon *stratifié* de validation (le fichier est trié par classe :
     # les 400 premières lignes ne contiennent que du normal). On juge le F1 face aux vraies étiquettes.
@@ -222,7 +219,7 @@ def main() -> None:
     files = {n: hashlib.sha256((out / n).read_bytes()).hexdigest() for n in (chosen, "tokenizer.json")}
     cfg = {
         "backend": "encoder", "labels": LABELS, "base_model": args.base, "max_length": args.max_length,
-        "onnx_file": chosen, "pad_id": int(pad_id), "pad_token": tok.pad_token or "<pad>",
+        "onnx_file": chosen, "fixed_length": fixed_len, "pad_id": int(pad_id), "pad_token": tok.pad_token or "<pad>",
         "val_macro_f1": round(float(f1_score(val_labels, val_logits.argmax(-1), average="macro")), 4),
         "quantization_agreement": round(agree, 4), "latency_ms_p50": round(p50, 2), "suggested_thresholds": thresholds, "files": files,
     }
@@ -295,6 +292,69 @@ def train(args, train_rows, val_rows, to_ds, hf_dir):
     trainer.save_model(str(hf_dir))
     tok.save_pretrained(str(hf_dir))
     return trainer.model, tok
+
+
+def export_onnx(model, tok, path: Path, texts: list[str], max_length: int) -> int:
+    """Exporte en ONNX et vérifie le graphe sur des lots de longueurs variées.
+
+    L'exporteur récent (dynamo) a tendance à figer une dimension selon la version de torch et
+    de transformers. On essaie donc plusieurs méthodes et on garde la première dont les sorties
+    collent à PyTorch. Renvoie 0 (longueur libre) ou la longueur fixe à laquelle il faut compléter.
+    """
+    import onnxruntime as ort
+    import torch
+
+    names = [n for n in ("input_ids", "attention_mask", "token_type_ids") if n in tok(["x"], return_tensors="pt")]
+    sample = texts[:40]
+
+    def check(fixed: int) -> bool:
+        try:
+            sess = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+            for bs, lo in ((1, 0), (3, 5), (8, 20)):
+                batch = sample[lo:lo + bs]
+                kw = dict(padding="max_length", max_length=fixed) if fixed else dict(padding=True, max_length=max_length)
+                b = tok(batch, return_tensors="pt", truncation=True, **kw)
+                with torch.no_grad():
+                    ref = model(**b).logits.numpy()
+                got = sess.run(None, {n: b[n].numpy() for n in names})[0]
+                if got.shape != ref.shape or np.abs(got - ref).max() > 1e-3:
+                    print(f"    écart {np.abs(got - ref).max() if got.shape == ref.shape else got.shape}")
+                    return False
+            return True
+        except Exception as exc:  # noqa: BLE001
+            print(f"    échec à l'exécution : {type(exc).__name__} {str(exc)[:160]}")
+            return False
+
+    dummy = tok([texts[0], texts[1][:40]], return_tensors="pt", padding=True, truncation=True, max_length=max_length)
+    args_ = tuple(dummy[n] for n in names)
+    axes = {**{n: {0: "batch", 1: "seq"} for n in names}, "logits": {0: "batch"}}
+    common = dict(input_names=names, output_names=["logits"], opset_version=18, do_constant_folding=True)
+
+    def dynamo_shapes():
+        b, s_ = torch.export.Dim("batch", min=1, max=1024), torch.export.Dim("seq", min=2, max=max_length)
+        torch.onnx.export(model, args_, str(path), dynamo=True, dynamic_shapes=tuple({0: b, 1: s_} for _ in names), **common)
+
+    def legacy():
+        torch.onnx.export(model, args_, str(path), dynamo=False, dynamic_axes=axes, **common)
+
+    def fixed():
+        d = tok([texts[0], texts[1]], return_tensors="pt", padding="max_length", truncation=True, max_length=max_length)
+        torch.onnx.export(model, tuple(d[n] for n in names), str(path), dynamo=False,
+                          dynamic_axes={**{n: {0: "batch"} for n in names}, "logits": {0: "batch"}}, **common)
+
+    for label, fn, fixed_len in (("dynamo, formes dynamiques", dynamo_shapes, 0),
+                                 ("exporteur classique (TorchScript)", legacy, 0),
+                                 (f"exporteur classique, longueur fixe {max_length}", fixed, max_length)):
+        print(f"  Export ONNX : {label}")
+        try:
+            fn()
+        except Exception as exc:  # noqa: BLE001
+            print(f"    échec de l'export : {type(exc).__name__} {str(exc)[:160]}")
+            continue
+        if check(fixed_len):
+            print("    sorties identiques à PyTorch sur des lots de longueurs variées : retenu")
+            return fixed_len
+    raise SystemExit("Aucune méthode d'export ONNX ne reproduit PyTorch : envoyer le journal ci-dessus.")
 
 
 if __name__ == "__main__":
