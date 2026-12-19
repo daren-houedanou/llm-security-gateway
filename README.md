@@ -122,6 +122,12 @@ make bench       # ajoute l'encodeur au tableau ci-dessous
   contournements automatiques + traductions (en, es, de, it, pt, ar) et paraphrases écrites à la main.
 * `dataset_fr/translate_public.py` ajoute des jeux publics anglais traduits (entraînement seulement).
 * `dataset_fr/publish_hf.py` publie le tout sur Hugging Face avec sa fiche (`dataset_fr/DATASET_CARD.md`).
+* **Jeu publié** : [c1ph3re/gardefou-fr](https://huggingface.co/datasets/c1ph3re/gardefou-fr) (train, validation, test, test_manuel, robustness ; sans les jeux publics traduits).
+
+```python
+from datasets import load_dataset
+ds = load_dataset("c1ph3re/gardefou-fr", split="test_manuel")
+```
 
 ## Résultats
 
