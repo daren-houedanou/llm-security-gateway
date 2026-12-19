@@ -56,19 +56,29 @@ class RegexSystem(System):
 
 
 class ModelSystem(System):
-    def __init__(self, model_dir: str, name: str, thresholds: dict | None = None):
+    def __init__(self, model_dir: str, name: str, thresholds: dict | None = None, force_cpu: bool = False):
         from gardefou.model import load_classifier
-        self.clf = load_classifier(model_dir)
+        self.model_dir = model_dir
+        self.clf = load_classifier(model_dir, force_cpu=force_cpu)
         if self.clf is None:
             raise RuntimeError(f"aucun modèle dans {model_dir}")
         cfg = json.loads((Path(model_dir) / "gardefou.json").read_text())
         # Mêmes seuils que le proxy : ceux calibrés avec le modèle.
         self.thr = thresholds or dict(self.clf.suggested_thresholds)
+        if cfg.get("onnx_file") == "model.onnx":
+            name = name.replace("int8", "float32")
         self.name = name
         self.base = cfg.get("base_model", "")
 
     def probs(self, text):
         return self.clf.predict(text).probs
+
+    def on_gpu(self) -> bool:
+        return any("CUDA" in p for p in getattr(self.clf, "providers", []))
+
+    def latency_twin(self):
+        """Même système forcé sur CPU, pour mesurer la latence de production."""
+        return ModelSystem(self.model_dir, self.name, self.thr, force_cpu=True) if self.on_gpu() else None
 
     def predict(self, text):
         p = self.probs(text)
@@ -79,10 +89,14 @@ class ModelSystem(System):
 class GardeFouSystem(System):
     """Couche 1 + couche 2, comme dans le proxy."""
 
-    def __init__(self, model_dir: str, name: str):
+    def __init__(self, model_dir: str, name: str, force_cpu: bool = False):
         self.rx = RegexSystem()
-        self.m = ModelSystem(model_dir, name)
-        self.name = name
+        self.m = ModelSystem(model_dir, name, force_cpu=force_cpu)
+        self.name = self.m.name
+        self.model_dir = model_dir
+
+    def latency_twin(self):
+        return GardeFouSystem(self.model_dir, self.name, force_cpu=True) if self.m.on_gpu() else None
 
     def predict(self, text):
         r = self.rx.predict(text)
@@ -251,6 +265,8 @@ def main() -> None:
     ap.add_argument("--promptguard", default="meta-llama/Llama-Prompt-Guard-2-86M")
     ap.add_argument("--out", default="bench/results")
     ap.add_argument("--update-readme", action="store_true")
+    ap.add_argument("--latency-sample", type=int, default=200,
+                    help="taille de l'échantillon pour la latence CPU quand les prédictions tournent sur GPU")
     ap.add_argument("--limit", type=int, default=0, help="limite d'exemples par jeu (pour le juge LLM, coûteux)")
     args = ap.parse_args()
 
@@ -265,7 +281,8 @@ def main() -> None:
     systems = build_systems(args.systems.split(","), args)
 
     results = {"meta": {"date": date.today().isoformat(), "cpu": platform.processor() or platform.machine(),
-                        "threads": os.cpu_count(), "python": platform.python_version()},
+                        "threads": os.cpu_count(), "python": platform.python_version(),
+                        "note": "latence mesurée sur CPU, un texte à la fois"},
                "datasets": {}}
     for ds_name, rows in datasets.items():
         if not rows:
@@ -273,6 +290,10 @@ def main() -> None:
         res = {"n": len(rows), "systems": {}}
         for s in systems:
             preds, lat = run(s, rows)
+            twin = getattr(s, "latency_twin", lambda: None)()
+            if twin is not None and ds_name != "robustness":
+                # Prédictions calculées sur GPU : la latence est remesurée sur CPU, sur un échantillon.
+                _, lat = run(twin, rows[: args.latency_sample])
             if ds_name == "robustness":
                 res["systems"][s.name] = robustness(rows, preds)
             else:

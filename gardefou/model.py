@@ -15,6 +15,7 @@ Aucun des deux formats n'utilise pickle : on ne charge que des poids numériques
 from __future__ import annotations
 
 import json
+import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -142,7 +143,12 @@ class OnnxEncoderClassifier(BaseClassifier):
         so.intra_op_num_threads = int(cfg.get("threads", 0)) or 0
         so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         onnx_file = cfg.get("onnx_file", "model.int8.onnx")
-        self.sess = ort.InferenceSession(str(model_dir / onnx_file), so, providers=["CPUExecutionProvider"])
+        # GARDEFOU_ORT_PROVIDERS=CUDAExecutionProvider,CPUExecutionProvider pour évaluer vite sur GPU
+        # (la production et les mesures de latence restent sur CPU).
+        providers = cfg.get("providers") or os.environ.get("GARDEFOU_ORT_PROVIDERS", "CPUExecutionProvider").split(",")
+        providers = [p for p in providers if p in ort.get_available_providers()] or ["CPUExecutionProvider"]
+        self.sess = ort.InferenceSession(str(model_dir / onnx_file), so, providers=providers)
+        self.providers = self.sess.get_providers()
         self.input_names = {i.name for i in self.sess.get_inputs()}
 
     def _predict_batch(self, texts: list[str]) -> np.ndarray:
@@ -174,7 +180,7 @@ def verify_files(model_dir: Path, cfg: dict) -> None:
             raise IntegrityError(f"Empreinte invalide pour {name} : {got[:16]}… au lieu de {expected[:16]}…")
 
 
-def load_classifier(model_dir: str | Path | None) -> BaseClassifier | None:
+def load_classifier(model_dir: str | Path | None, force_cpu: bool = False) -> BaseClassifier | None:
     if not model_dir:
         return None
     p = Path(model_dir)
@@ -183,6 +189,8 @@ def load_classifier(model_dir: str | Path | None) -> BaseClassifier | None:
         return None
     cfg = json.loads(cfg_file.read_text())
     verify_files(p, cfg)
+    if force_cpu:
+        cfg["providers"] = ["CPUExecutionProvider"]
     backend = cfg.get("backend", "linear")
     if backend == "linear":
         clf: BaseClassifier = LinearHashClassifier(p, cfg)
