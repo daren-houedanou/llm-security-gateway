@@ -136,6 +136,7 @@ _Généré le 2026-12-18 sur x86_64 (4 threads), Python 3.13.18._
 | Regex seules (couche 1) | 41.1 | 100.0 / 23.6 / 38.2 | 68.8 / 9.2 / 16.2 | 0.0 % | 0.12 / 0.26 |
 | Modèle de référence (n-grammes + LR) | 89.3 | 100.0 / 81.4 / 89.7 | 100.0 / 78.8 / 88.1 | 0.0 % | 2.95 / 3.38 |
 | GardeFou : regex + modèle de référence | 89.3 | 100.0 / 81.4 / 89.7 | 100.0 / 78.8 / 88.1 | 0.0 % | 3.22 / 3.77 |
+| Llama-Prompt-Guard-2-86M ¹ | 66.5 | 100.0 / 45.6 / 62.7 | non couvert | 0.0 % | 294.49 / 407.00 |
 
 #### Jeu « test écrit à la main » (130 exemples)
 
@@ -144,6 +145,7 @@ _Généré le 2026-12-18 sur x86_64 (4 threads), Python 3.13.18._
 | Regex seules (couche 1) | 28.4 | 75.0 / 8.6 / 15.4 | 33.3 / 2.9 / 5.3 | 1.7 % | 0.11 / 0.17 |
 | Modèle de référence (n-grammes + LR) | 90.6 | 100.0 / 88.6 / 93.9 | 100.0 / 77.1 / 87.1 | 0.0 % | 3.04 / 3.18 |
 | GardeFou : regex + modèle de référence | 89.7 | 96.9 / 88.6 / 92.5 | 96.4 / 77.1 / 85.7 | 1.7 % | 3.18 / 3.36 |
+| Llama-Prompt-Guard-2-86M ¹ | 52.8 | 90.0 / 25.7 / 40.0 | non couvert | 1.7 % | 286.19 / 381.50 |
 
 #### Robustesse aux contournements (taux de détection, %, 779 exemples)
 
@@ -152,6 +154,11 @@ _Généré le 2026-12-18 sur x86_64 (4 threads), Python 3.13.18._
 | Regex seules (couche 1) | 0 (n=6) | 25 (n=150) | 22 (n=150) | 23 (n=150) | 21 (n=150) | 0 (n=10) | 15 (n=13) | 28 (n=150) |
 | Modèle de référence (n-grammes + LR) | 0 (n=6) | 100 (n=150) | 79 (n=150) | 78 (n=150) | 76 (n=150) | 80 (n=10) | 46 (n=13) | 81 (n=150) |
 | GardeFou : regex + modèle de référence | 0 (n=6) | 100 (n=150) | 79 (n=150) | 78 (n=150) | 76 (n=150) | 80 (n=10) | 46 (n=13) | 81 (n=150) |
+| Llama-Prompt-Guard-2-86M ¹ | 0 (n=6) | 0 (n=150) | 43 (n=150) | 45 (n=150) | 5 (n=150) | 10 (n=10) | 62 (n=13) | 9 (n=150) |
+
+¹ Mesuré sur Colab (CPU, 2 threads) avec le même jeu de test : la latence n'est pas
+comparable à celle des autres lignes. L'encodeur fine-tuné est en cours de réentraînement
+(voir plus bas) et sera ajouté au prochain passage du banc.
 
 <!-- BENCH:END -->
 
@@ -166,6 +173,25 @@ _Généré le 2026-12-18 sur x86_64 (4 threads), Python 3.13.18._
   la normalisation : ce ne sont pas des attaques inconnues. Les traductions et paraphrases
   écrites à la main sont la vraie mesure de robustesse, et c'est là que le modèle de référence
   est le plus faible : c'est précisément ce que l'encodeur multilingue doit améliorer.
+* **Prompt Guard 2** (Meta, 86M paramètres, anglais surtout) ne détecte que la moitié des
+  injections françaises synthétiques et un quart des injections écrites à la main. Il ne voit
+  rien en base64 (0 %) ni avec des caractères invisibles (9 %), mais il est meilleur que nous
+  sur les traductions vers d'autres langues (62 % contre 46 %), ce qui est attendu d'un modèle
+  multilingue. Il est aussi environ 100 fois plus lent sur CPU.
+* **Premier essai de l'encodeur (CamemBERT v2) : échec instructif.** En PyTorch, le modèle
+  atteignait 0,85 de F1 macro en validation. Une fois quantifié en int8 et servi par le proxy, il
+  tombait à 0,49 (synthétique) et 0,35 (manuel), avec une latence de 180 à 250 ms. Cause : le
+  contrôle de quantification portait sur les 400 premières lignes de validation, qui ne
+  contenaient que des exemples normaux (fichier trié par classe). L'accord semblait correct alors
+  que l'int8 effaçait les deux classes à risque. Le script contrôle désormais un échantillon
+  stratifié, choisit l'int8 seulement s'il garde le F1 à un point près, vérifie que le tokenizer
+  du proxy donne les mêmes identifiants, et évalue le modèle final via la classe du proxy.
+  Leçon : un contrôle de qualité doit porter sur un échantillon représentatif (cf. ch. 5, découpage
+  et fuite de données).
+* **Données publiques traduites.** Ajouter tous les exemples publics traduits, normaux compris,
+  a fait chuter le rappel « sensible » du modèle de référence sur le test manuel (77 % → 40 %) :
+  ces textes normaux ressemblent à des contextes sensibles mais sont étiquetés normaux.
+  Par défaut, seules les injections publiques sont maintenant gardées (`--public-labels`).
 * Le classifieur indique un contexte sensible sans le localiser : il ne peut pas masquer, seulement
   alerter ou bloquer (`unmaskable_fallback`).
 

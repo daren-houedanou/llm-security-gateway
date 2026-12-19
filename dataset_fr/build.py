@@ -220,6 +220,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="data")
     ap.add_argument("--seed", type=int, default=13)
+    ap.add_argument("--public-labels", default="injection",
+                    help="classes des exemples publics traduits à garder (ex. injection,normal). "
+                         "Par défaut injection seulement : le normal public faisait chuter le rappel sensible.")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -230,6 +233,8 @@ def main() -> None:
     if pub.exists():
         keys = {norm_key(x["text"]) for x in rows}
         bad = 0
+        keep = {c.strip() for c in args.public_labels.split(",") if c.strip()}
+        added = Counter()
         for line in pub.read_text(encoding="utf-8").split("\n"):
             if not line.strip():
                 continue
@@ -238,8 +243,10 @@ def main() -> None:
             except json.JSONDecodeError:
                 bad += 1
                 continue
-            if norm_key(x["text"]) not in keys:
+            if x.get("label") in keep and norm_key(x["text"]) not in keys:
                 rows.append({**x, "label_id": LABEL_ID[x["label"]], "split": "train"})
+                added[x["label"]] += 1
+        print(f"exemples publics ajoutés : {dict(added)}")
         if bad:
             print(f"{bad} lignes illisibles ignorées dans {pub.name}")
 

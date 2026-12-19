@@ -55,7 +55,7 @@ def main() -> None:
     ap.add_argument("--min-agreement", type=float, default=0.97,
                     help="accord minimal int8 / float32 ; en dessous on déploie le float32")
     ap.add_argument("--max-f1-drop", type=float, default=0.01,
-                    help="perte de F1 macro tolérée pour l'int8 (sur 400 exemples de validation)")
+                    help="perte de F1 macro tolérée pour l'int8 (sur 600 exemples de validation stratifiés)")
     ap.add_argument("--export-only", action="store_true",
                     help="ne réentraîne pas : reprend le modèle sauvegardé dans <out>/hf et refait l'export")
     args = ap.parse_args()
@@ -116,6 +116,17 @@ def main() -> None:
         raise SystemExit("Ce modèle n'a pas de tokenizer rapide (tokenizer.json) : choisissez-en un autre.")
     (out / "tokenizer.json").write_bytes(fast_tok.read_bytes())
 
+    # Le proxy tokenise avec la bibliothèque `tokenizers` seule : on vérifie qu'elle donne exactement
+    # les mêmes identifiants que le tokenizer Hugging Face utilisé à l'entraînement.
+    from tokenizers import Tokenizer
+    raw_tok = Tokenizer.from_file(str(out / "tokenizer.json"))
+    raw_tok.enable_truncation(args.max_length)
+    mism = sum(raw_tok.encode(t).ids != tok(t, truncation=True, max_length=args.max_length)["input_ids"]
+               for t in val_texts[:300])
+    print(f"  Tokenizer du proxy identique à celui de l'entraînement : {300 - mism}/300")
+    if mism:
+        raise SystemExit("Le tokenizer.json ne reproduit pas le tokenizer d'entraînement : le modèle serait faux en production.")
+
     # ---------------- quantification int8 : plusieurs variantes, on garde la plus fidèle
     import onnxruntime as ort
     from onnxruntime.quantization import QuantType, quantize_dynamic
@@ -137,16 +148,18 @@ def main() -> None:
     }
     feeds = lambda batch: {k: v for k, v in tok(batch, return_tensors="np", padding=True, truncation=True,
                                                 max_length=args.max_length).items() if k in input_names}
-    # Contrôle sur 400 exemples de validation : ce qui compte est le F1 face aux vraies étiquettes,
-    # pas seulement l'accord avec la version float (des scores proches d'un seuil peuvent basculer).
-    check = [clean(r["text"]) for r in val_rows[:400]]
-    check_y = val_labels[:400]
+    # Contrôle sur un échantillon *stratifié* de validation (le fichier est trié par classe :
+    # les 400 premières lignes ne contiennent que du normal). On juge le F1 face aux vraies étiquettes.
+    rng = np.random.default_rng(args.seed)
+    idx = np.sort(rng.permutation(len(val_rows))[:min(600, len(val_rows))])
+    check = [val_texts[i] for i in idx]
+    check_y = val_labels[idx]
     run = lambda sess: np.concatenate([sess.run(None, feeds(check[i:i + 32]))[0] for i in range(0, len(check), 32)])
     s32 = ort.InferenceSession(str(onnx_fp32), providers=["CPUExecutionProvider"])
     ref_logits = run(s32)
     ref = ref_logits.argmax(-1)
     f1_32 = f1_score(check_y, ref, average="macro")
-    torch_agree = float((ref == val_logits[:400].argmax(-1)).mean())
+    torch_agree = float((ref == val_logits[idx].argmax(-1)).mean())
     print(f"  float32 ONNX     accord avec PyTorch : {torch_agree:.2%} ; F1 macro {f1_32:.4f}")
     if torch_agree < 0.99:
         print("  ATTENTION : l'export ONNX float32 diverge de PyTorch (problème d'export, pas de quantification).")
@@ -179,7 +192,7 @@ def main() -> None:
             print(f"  {name:<16} échec : {type(exc).__name__} {str(exc)[:100]}")
 
     best = max(results.items(), key=lambda kv: (kv[1][3], kv[1][0])) if results else None
-    if best and (best[1][0] >= args.min_agreement or best[1][3] >= f1_32 - args.max_f1_drop):
+    if best and best[1][3] >= f1_32 - args.max_f1_drop:
         chosen, agree, sess = "model.int8.onnx", best[1][0], best[1][2]
         best[1][1].replace(out / chosen)
         print(f"Variante retenue : {best[0]} (accord {agree:.2%})")
@@ -213,6 +226,16 @@ def main() -> None:
         "val_macro_f1": round(float(f1_score(val_labels, val_logits.argmax(-1), average="macro")), 4),
         "quantization_agreement": round(agree, 4), "latency_ms_p50": round(p50, 2), "suggested_thresholds": thresholds, "files": files,
     }
+    (out / "gardefou.json").write_text(json.dumps(cfg, indent=2, ensure_ascii=False))
+    # Vérification finale avec la classe réellement utilisée par le proxy (argmax, échantillon stratifié).
+    from gardefou.model import load_classifier
+    clf = load_classifier(out, force_cpu=True)
+    prod = np.array([LABELS.index(clf.predict(val_rows[i]["text"]).label) for i in idx[::2]])
+    f1_prod = f1_score(val_labels[idx[::2]], prod, average="macro")
+    print(f"F1 macro du modèle déployé, via le proxy ({len(prod)} exemples de validation) : {f1_prod:.4f}")
+    if f1_prod < f1_32 - 0.05:
+        print("ATTENTION : le modèle déployé est nettement moins bon que l'évaluation PyTorch. Ne pas l'utiliser.")
+    cfg["deployed_val_macro_f1_sample"] = round(float(f1_prod), 4)
     (out / "gardefou.json").write_text(json.dumps(cfg, indent=2, ensure_ascii=False))
     print(f"Modèle prêt : GARDEFOU_MODEL_DIR={out}")
 
