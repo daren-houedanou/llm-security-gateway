@@ -248,7 +248,7 @@ llm-security-gateway/
 ├── siem/                règles Sigma, modèle d'index Elastic, Filebeat
 ├── notebooks/           entraînement sur Kaggle ou Colab
 ├── scripts/             faux LLM et trafic de démonstration
-├── docs/                analyse des résultats, notions du cours, captures
+├── docs/                analyse des résultats, notions de sécurité appliquées, captures
 └── tests/               tests pytest
 ```
 
@@ -266,7 +266,7 @@ llm-security-gateway/
 | Document | Contenu |
 |---|---|
 | [Analyse des résultats](docs/results/analyse.md) | lecture des tableaux, raccourci appris, échec de l'int8, données publiques traduites |
-| [Notions du cours](docs/notions-cours.md) | notions du cours 8IAR805 (UQAC) appliquées, conformité RGPD, AI Act, OWASP LLM, NIST AI RMF |
+| [Notions de sécurité](docs/notions-securite.md) | principes de sécurité des systèmes d'IA appliqués, conformité RGPD, AI Act, OWASP LLM, NIST AI RMF |
 | [Fiche du jeu de données](dataset_fr/DATASET_CARD.md) | construction, découpage, limites |
 | [Règles Sigma](siem/sigma/) | détections prêtes pour un SIEM |
 
@@ -275,7 +275,6 @@ llm-security-gateway/
 - Modèle de base : [CamemBERT v2](https://huggingface.co/almanach/camembertv2-base) (Inria ALMAnaCH).
 - Comparaison : [Llama Prompt Guard 2](https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-86M) (Meta).
 - Données fictives : [Faker](https://github.com/joke2k/faker) `fr_FR`.
-- Projet réalisé dans le cadre du cours 8IAR805 Cybersécurité et IA (UQAC).
 
 Licence MIT.
 

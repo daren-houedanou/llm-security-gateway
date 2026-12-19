@@ -18,7 +18,7 @@ Ce document détaille la lecture des tableaux du [README](../../README.md#évalu
   rien en base64 (0 %) ni avec des caractères invisibles (9 %). Sur les traductions vers d'autres
   langues, il fait jeu égal avec le modèle de référence (62 %), qui a appris des injections
   publiques traduites. Il est aussi environ 11 fois plus lent sur CPU (174 ms contre 15 ms).
-* **La cascade est le meilleur compromis (filtrage en pyramide, ch. 6).** Le modèle de référence
+* **La cascade est le meilleur compromis (filtrage en pyramide).** Le modèle de référence
   analyse tout en 6 à 8 ms. L'encodeur n'est appelé que lorsque le modèle de référence n'a rien
   détecté mais qu'un de ses scores dépasse 40 % de son seuil (`gray_low = 0,4`, choisi sur la
   validation : meilleur F1 avec au plus 2 % de faux positifs sur le normal). Les deux avis sont
@@ -63,7 +63,7 @@ Ce document détaille la lecture des tableaux du [README](../../README.md#évalu
   stratifié, ne garde l'int8 que s'il perd moins d'un point de F1, vérifie que le tokenizer du proxy
   donne les mêmes identifiants et évalue le modèle final avec la classe du proxy (0,835 déployé
   contre 0,834 en PyTorch). Leçon : un contrôle de qualité doit porter sur un échantillon
-  représentatif (cf. ch. 5, découpage et fuite de données).
+  représentatif (comme pour le découpage des données et la fuite entre jeux).
 * **Les jeux publics traduits n'aident pas (encore).** Test manuel (130 premiers exemples), F1 du modèle de référence :
   90,6 sans aucune donnée publique, 76,5 avec tous les exemples publics traduits, et 83,8 avec les
   seules injections publiques. Les textes normaux publics, une fois traduits, ressemblent à des

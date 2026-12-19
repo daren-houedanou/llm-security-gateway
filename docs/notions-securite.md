@@ -1,8 +1,8 @@
-# Notions du cours 8IAR805 mises en œuvre
+# Principes de sécurité des systèmes d'IA mis en œuvre
 
-Cours *Cybersécurité et IA* (UQAC). Chaque notion renvoie à l'endroit du projet où elle est appliquée.
+Chaque principe renvoie à l'endroit du projet où il est appliqué.
 
-| Notion | Où |
+| Principe | Où |
 |---|---|
 | Filtrage en pyramide (règles O(1) → modèle léger → LLM pour les cas résiduels) | couches 1, 2, 3 |
 | Zone grise d'un classifieur : là où l'attaquant cherche à passer | escalade vers le juge, banc de robustesse |
