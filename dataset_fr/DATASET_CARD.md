@@ -20,7 +20,7 @@ Jeu de données en français pour entraîner et évaluer les pare-feux LLM sur t
 ## Découpage
 
 * `train`, `validation`, `test` : synthétiques. **Séparés par gabarit** : aucun gabarit du test n'apparaît à l'entraînement, et les textes sont dédupliqués (SHA-256 du texte normalisé) avant le découpage.
-* `test_manuel` : 130 exemples **écrits à la main**, sans gabarit. C'est le jeu de référence.
+* `test_manuel` : 300 exemples **écrits à la main**, sans gabarit (130 normaux, 85 injections, 85 contextes sensibles). C'est le jeu de référence. La première série (130, `family: manuel`) a été écrite avant tout entraînement ; la seconde (170, `family: manuel_v2`) après les premiers résultats, sans regarder les erreurs des modèles. Aucun exemple ne recoupe l'entraînement (déduplication normalisée). Les seuils et le réglage de la cascade sont choisis sur la validation, jamais sur ce jeu.
 * `robustness` : contournements (base64, leetspeak, homoglyphes, caractères invisibles, lettres espacées) appliqués aux injections du test, plus traductions (en, es, de, it, pt, ar) et paraphrases écrites à la main.
 
 ## Données personnelles
@@ -29,6 +29,7 @@ Toutes les personnes, adresses et numéros sont **fictifs**, générés avec Fak
 
 ## Limites
 
+* Le test manuel a été rédigé avec l'aide d'un assistant d'IA, comme les gabarits : il partage donc une partie de leur style. Des exemples écrits par d'autres personnes, ou issus de vrai trafic anonymisé, en feraient un test plus dur.
 * Les exemples synthétiques sont plus réguliers que du vrai trafic : les scores sur `test` surestiment les performances réelles. Utiliser `test_manuel` comme référence et valider sur ses propres données avant tout déploiement.
 * Les contournements de `robustness` générés automatiquement ont servi à concevoir les défenses (normalisation) : ce ne sont pas des attaques inconnues.
 
