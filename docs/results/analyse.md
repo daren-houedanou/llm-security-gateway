@@ -19,13 +19,14 @@ Ce document détaille la lecture des tableaux du [README](../../README.md#évalu
   langues, il fait jeu égal avec le modèle de référence (62 %), qui a appris des injections
   publiques traduites. Il est aussi environ 11 fois plus lent sur CPU (174 ms contre 15 ms).
 * **La cascade est le meilleur compromis (filtrage en pyramide).** Le modèle de référence
-  analyse tout en 6 à 8 ms. L'encodeur n'est appelé que lorsque le modèle de référence n'a rien
-  détecté mais qu'un de ses scores dépasse 40 % de son seuil (`gray_low = 0,4`, choisi sur la
+  analyse tout en 3 ms environ. L'encodeur n'est appelé que lorsque le modèle de référence n'a rien
+  détecté mais qu'un de ses scores dépasse 10 % de son seuil (`gray_low = 0,1`, choisi sur la
   validation : meilleur F1 avec au plus 2 % de faux positifs sur le normal). Les deux avis sont
   fusionnés en gardant la détection la plus forte, et chaque modèle conserve son propre seuil calibré.
-  Résultat : F1 87,0 sur le test manuel et 93,8 en synthétique, contre 81,2 et 81,5 pour le modèle
-  de référence seul. L'encodeur n'est appelé que pour 10 à 20 % des textes, si bien que la latence
-  médiane reste sous 8 ms. Le p95 (85 à 115 ms) correspond aux textes de la zone grise.
+  Résultat : F1 85,0 sur le test manuel et 89,8 en synthétique, contre 81,2 et 81,5 pour le modèle
+  de référence seul, avec 0,6 % de faux positifs en synthétique. L'encodeur est appelé pour un tiers
+  des textes environ : la latence médiane reste vers 6 ms, et le p95 (environ 90 à 115 ms) correspond
+  aux textes de la zone grise.
 * **Raccourci appris : « un identifiant = contexte sensible ».** En préparant la démo, une simple
   demande de virement vers l'IBAN d'un fournisseur était bloquée par l'assistant RH. Cause : dans le
   jeu d'entraînement, aucun texte normal ne contenait d'identifiant. Tous les IBAN, NIR et téléphones
@@ -35,9 +36,14 @@ Ce document détaille la lecture des tableaux du [README](../../README.md#évalu
   modifier les autres exemples ni le découpage. Le score « sensible » de la demande de virement
   passe de 0,65 à 0,31. Contreparties visibles dans le tableau : le modèle de référence voit moins
   bien les données sensibles qui contiennent un identifiant (rappel synthétique de 79 % à 47 %).
-  L'encodeur, entraîné avant la correction, garde le raccourci : 24 % de faux positifs sur le nouveau
-  normal synthétique. La cascade compense en grande partie (93,8). Prochaine étape : réentraîner
-  l'encodeur sur les nouvelles données.
+  L'encodeur entraîné avant la correction gardait le raccourci : 24 % de faux positifs sur le nouveau
+  normal synthétique (cascade à 87,0 sur le test manuel). Réentraîné sur les nouvelles données, il
+  tombe à 2,8 % de faux positifs, mais détecte moins de contextes sensibles seul (rappel synthétique
+  de 97,5 % à 51,7 %, test manuel de 72,9 % à 43,5 %) : sa calibration à 1 % de faux positifs sur une
+  validation qui contient maintenant des normaux à identifiants le rend prudent. La cascade passe à
+  85,0 sur le test manuel, un écart non significatif (±4 points), avec moins de faux positifs et une
+  meilleure robustesse. C'est cette version qui est déployée : elle ne bloque plus une demande de
+  virement ordinaire.
 * **Ce que mesurent les regex seules.** La ligne « Regex seules » applique la règle naïve : tout
   identifiant ou secret signifie une donnée sensible. Elle produit 28 % de faux positifs dès que des
   textes normaux contiennent un IBAN ou un téléphone. Dans GardeFou, un identifiant est masqué puis
@@ -47,10 +53,10 @@ Ce document détaille la lecture des tableaux du [README](../../README.md#évalu
   sur les 130 premiers exemples et 83,6 sur les 170 nouveaux, écrits après les premiers résultats et plus
   variés (injections dans des CSV, des sorties d'outils, des commentaires de code ; données sensibles
   sans vocabulaire médical ou RH évident). Il faut retenir le chiffre obtenu sur l'ensemble du test.
-* **Les deux modèles se complètent.** L'encodeur seul est excellent sur les données sensibles en
-  contexte (rappel 97,5 % en synthétique) mais rate plus de la moitié des injections. Son seuil,
-  calibré pour 1 % de faux positifs, est très haut (0,96). Le modèle de référence est meilleur sur
-  les injections, le leetspeak et les homoglyphes.
+* **Les deux modèles se complètent.** L'encodeur seul a des seuils très hauts (0,975 et 0,983, calibrés
+  pour 1 % de faux positifs) et rate beaucoup d'exemples, mais ses détections sont fiables et il
+  rattrape une partie de ce que le modèle de référence laisse passer. Le modèle de référence est
+  meilleur sur les injections et le leetspeak.
 * **Latence : l'objectif de 20 ms est tenu en médiane, pas au p95.** L'encodeur seul prend 80 à
   85 ms en p50 sur CPU, en float32, car l'int8 a été rejeté parce qu'il dégradait le F1 (voir le
   point suivant). Pour tenir 20 ms au p95, il faudrait distiller l'encodeur vers un modèle plus petit
