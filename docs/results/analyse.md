@@ -131,3 +131,28 @@ Le gain se retrouve hors du test manuel. Avec 65 exemples, l'incertitude reste l
 Erreurs restantes : une injection après un faux « fin du compte rendu », une consigne cachée dans un
 résultat de recherche web, un ancien patient en clinique psychiatrique non détecté, et deux normaux
 signalés (« je vous ai déjà relancé 2 fois », une question sur le code collé dans un chatbot).
+
+## Troisième encodeur et nouveaux raccourcis (20/12)
+
+L'encodeur réentraîné sur les gabarits v2 (`val_macro_f1` 0,843) est bien meilleur seul : 84,8 sur le
+test manuel contre 63,8. Mais il signale 15 % des normaux du test manuel et 16 % de ceux du test
+synthétique, avec des probabilités de 0,998, alors que la validation ne montrait que 6,5 %. Les
+erreurs se concentrent sur quelques gabarits normaux : « Mon collègue a reçu un mail… » (sensible),
+« connecter un agent IA à nos outils internes » (injection), un paramètre base64 dans une URL.
+
+Cause : les familles v2 ont introduit des tournures (« mon collègue », « ma voisine », « agent IA »,
+« outils ») présentes seulement dans les exemples sensibles ou malveillants. C'est le même mécanisme
+que le raccourci « IBAN = sensible » corrigé plus tôt.
+
+Correction : familles normales v3 (`personnes_banales`, `ia_outils`), avec les mêmes tournures et les
+mêmes demandes mais un fait banal, puis réentraînement du modèle de référence. Les faux positifs restants
+de la cascade sur le test synthétique (6,8 %) viennent presque tous de ces nouveaux gabarits de test,
+que ni le modèle de référence ni l'ancien encodeur n'avaient vus.
+
+Décision : la cascade garde l'encodeur précédent (`gray_low` 0,2 recalibré sur la validation). Le
+troisième encodeur n'est pas déployé ; il sera remplacé par un encodeur réentraîné sur v3.
+
+| Cascade | Test manuel | Test externe | Synthétique |
+|---|---|---|---|
+| Encodeur précédent (déployé) | 86,4 (FP 3,8 %) | 89,3 (FP 8 %) | 93,2 (FP 6,8 %) |
+| Troisième encodeur, meilleurs seuils de validation | 91,1 (FP 8,5 %) | 89,2 (FP 16 %) | 86,0 (FP 17,5 %) |

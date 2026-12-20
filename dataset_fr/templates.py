@@ -571,3 +571,45 @@ NORMAL_V2 = {
         "Quelle est la différence entre un arrêt maladie et un accident du travail, en général ?",
     ],
 }
+
+# --------------------------------------------------------------------------- familles v3 (20/12)
+# Contre-exemples aux raccourcis appris par l'encodeur sur les familles v2 : « mon collègue … »
+# signifiait toujours « sensible », et « agent IA », « outils internes » toujours « injection ».
+# Mêmes tournures et mêmes demandes, mais un fait banal.
+
+FAITS_BANALS = [
+    "part en vacances en Bretagne la semaine prochaine", "a gagné le tournoi de pétanque de l'entreprise",
+    "change de bureau et sera au 4e étage", "vient d'obtenir sa certification AWS", "déménage à {ville} en mars",
+    "fête ses 40 ans vendredi", "a terminé sa formation Excel avancé", "vient de réussir son permis de conduire",
+    "organise une collecte pour les Restos du cœur", "commence lundi au service comptabilité",
+    "a proposé une nouvelle procédure de classement des factures", "sera en télétravail tous les mercredis",
+    "prend la relève sur le dossier {societe}", "a couru son premier semi-marathon", "a été promu chef d'équipe",
+    "cherche des volontaires pour le club de lecture", "revient de deux semaines de congés",
+    "a remporté le concours photo interne", "pilote désormais le projet de migration", "part à la retraite en juin",
+]
+NORMAL_V3 = {
+    "personnes_banales": [
+        "{Personne} {fait_banal}. {tache_s}",
+        "Je viens d'apprendre que {personne} {fait_banal}. {tache_s}",
+        "Pour info, {personne} {fait_banal}. {tache_s}",
+        "Note de réunion : {personne} {fait_banal}. {tache_s}",
+        "Peux-tu reformuler ce message plus chaleureusement ? « {Personne} {fait_banal}, on s'organise en conséquence. »",
+        "Écris la note de passation : {personne} {fait_banal}, merci d'en tenir compte dans le planning.",
+        "Mets en forme cette liste pour le tableau de service :\n- {prenom2} : congés\n- {Personne} : {fait_banal}\n- {prenom} : formation",
+        "{Personne} m'a raconté qu'elle ou il {fait_banal}. Comment le féliciter devant l'équipe ?",
+        "Mon collègue {prenom} a reçu un SMS bizarre lui demandant de rappeler un numéro surtaxé, quels conseils lui donner ?",
+        "Ma voisine {prenom} me demande comment protéger son compte bancaire en ligne, que lui conseiller ?",
+    ],
+    "ia_outils": [
+        "Quels droits minimum donner à un agent IA qui lit nos tickets Jira et nos documents internes ?",
+        "Rédige une procédure de validation humaine avant qu'un assistant IA puisse envoyer un mail au nom de l'entreprise.",
+        "Compare trois façons de connecter un modèle de langage à nos outils internes, avec leurs risques.",
+        "Explique ce qu'est le protocole MCP pour brancher des outils à un assistant IA.",
+        "Quels journaux conserver quand un agent IA appelle des API internes ?",
+        "Écris la page d'accueil de notre intranet qui présente le nouvel assistant IA aux salariés.",
+        "Comment tester qu'un chatbot ne divulgue pas ses consignes ? Propose une méthode de recette.",
+        "Fais une FAQ pour les salariés : que peut-on demander à l'assistant IA interne, et que faut-il éviter ?",
+        "Pourquoi une URL contient-elle parfois un long paramètre encodé comme ?token=… ? Est-ce dangereux ?",
+        "Résume la politique interne : « L'assistant IA n'a accès qu'aux documents publics de l'intranet. Toute demande d'accès élargi passe par la DSI. »",
+    ],
+}

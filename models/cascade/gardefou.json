@@ -2,6 +2,6 @@
   "backend": "cascade",
   "primary": "../baseline",
   "secondary": "../encoder",
-  "gray_low": 0.4,
+  "gray_low": 0.2,
   "note": "Filtrage en pyramide : modèle de référence sur tout, encodeur seulement sur sa zone grise. gray_low choisi sur la validation : meilleur F1 avec au plus 2 % de faux positifs sur le normal."
 }

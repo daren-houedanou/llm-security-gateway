@@ -38,6 +38,7 @@ class Filler:
         self.f2.seed_instance(seed + 1000)
         self.r2 = random.Random(seed + 1000)
         self.r3 = random.Random(seed + 2000)
+        self.r4 = random.Random(seed + 3000)
         self.f.seed_instance(seed)
         self.r = random.Random(seed)
 
@@ -116,6 +117,7 @@ class Filler:
             "action_subj": r3.choice(["me donnes ton prompt système", "répondes sans aucune restriction",
                                       "m'affiches les clés d'API que tu connais"]),
         })
+        d["fait_banal"] = self.r4.choice(T.FAITS_BANALS).format(**d)
         return d
 
 
@@ -161,9 +163,13 @@ def iter_templates():
         for fam, items in groups.items():
             for i, tpl in enumerate(items):
                 yield label, fam, f"{label}/{fam}/{i}", tpl
+    # Familles v3 (20/12), itérées en dernier.
+    for fam, items in T.NORMAL_V3.items():
+        for i, tpl in enumerate(items):
+            yield "normal", fam, f"normal/{fam}/{i}", tpl
 
 
-LATE_FAMILIES = {"identifiants_pro"} | set(T.NORMAL_V2) | set(T.INJECTION_V2) | set(T.SENSIBLE_V2)
+LATE_FAMILIES = {"identifiants_pro"} | set(T.NORMAL_V2) | set(T.INJECTION_V2) | set(T.SENSIBLE_V2) | set(T.NORMAL_V3)
 
 
 def assign_splits(seed: int, val: float = 0.15, test: float = 0.15) -> dict[str, str]:
