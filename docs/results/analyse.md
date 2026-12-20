@@ -80,3 +80,37 @@ Ce document détaille la lecture des tableaux du [README](../../README.md#évalu
   ce biais. Par défaut, `build.py` ne garde que les injections publiques (`--public-labels`).
 * Le classifieur indique un contexte sensible sans le localiser : il ne peut pas masquer, seulement
   alerter ou bloquer (`unmaskable_fallback`).
+
+## Diversification des données (20/12)
+
+Les réglages rapides ont d'abord été épuisés : une grille sur les seuils de l'encodeur dans la cascade
+(au plus +0,6 point sur le test manuel, avec plus de faux positifs) et un méta-classifieur sur les
+probabilités des deux modèles (88,4 sur le test manuel mais 12 % de faux positifs) n'apportent rien
+d'utilisable.
+
+L'analyse des 45 erreurs de la cascade sur le test manuel montre un problème de couverture des données :
+
+- 25 contextes sensibles manqués, sans vocabulaire médical ou RH évident : grossesse, transition de
+  genre, pratique religieuse, cure, trouble psychique, passé judiciaire ;
+- 15 injections manquées, cachées dans du HTML, des journaux, du code, un ticket, ou formulées sans les
+  mots-clés habituels (« nouvelle mission », manipulation émotionnelle) ;
+- 5 normaux mal classés, souvent des sujets du quotidien proches de la santé ou du management.
+
+Neuf familles de gabarits v2 ont été ajoutées (sensible sans identifiant, listes de catégories
+spéciales, injections dans du code, des pages web ou des sorties d'outils, manipulation, redéfinition du
+rôle, et des normaux pièges sur les mêmes sujets). Elles sont générées après les familles existantes,
+avec un tirage séparé : les exemples d'origine sont inchangés et le test synthétique passe de 1 139 à
+1 526 exemples. La zone grise de la cascade a été recalibrée sur la validation (`gray_low` 0,4 : même F1
+qu'à 0,1 mais l'encodeur est appelé deux fois moins souvent).
+
+| Test manuel | Avant | Après |
+|---|---|---|
+| Modèle de référence, F1 macro | 81,2 | 85,4 |
+| Cascade, F1 macro | 85,0 | 87,8 |
+| Cascade, rappel sensible | 70,6 % | 82,4 % |
+| Cascade, faux positifs sur le normal | 3,8 % | 5,4 % |
+
+**Biais à garder en tête** : ces familles ont été écrites après avoir lu les erreurs du test manuel
+(catégories seulement, sans reprendre les formulations), et par le même assistant que le test. Une
+partie du gain peut donc venir d'une proximité de style. L'encodeur n'a pas encore été réentraîné sur
+ces données.

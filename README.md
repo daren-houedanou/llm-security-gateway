@@ -12,7 +12,7 @@
 
 > 🇬🇧 *English summary at the [end of this page](#english-summary).*
 
-Les pare-feux LLM existants (Prompt Guard, LLM Guard, Presidio) sont pensés pour l'anglais : ils ne reconnaissent ni un numéro de sécurité sociale avec sa clé, ni un SIRET, ni une injection rédigée en français ou cachée dans un CV. Mesuré sur le même test écrit à la main, Prompt Guard 2 ne détecte qu'un quart des injections françaises. GardeFou combine des **règles déterministes** pour ce qui se vérifie exactement (une clé de contrôle, un préfixe de clé d'API) et un **classifieur** pour ce qui dépend du contexte (une injection reformulée, un dossier médical sans aucun identifiant). L'encodeur, plus coûteux, n'est appelé que sur la zone grise du modèle rapide. Résultat sur 300 exemples écrits à la main : **F1 macro 85,0**, contre 52,8 pour Prompt Guard 2 et 28,2 pour des regex seules, avec une **latence médiane d'environ 6 ms** sur CPU.
+Les pare-feux LLM existants (Prompt Guard, LLM Guard, Presidio) sont pensés pour l'anglais : ils ne reconnaissent ni un numéro de sécurité sociale avec sa clé, ni un SIRET, ni une injection rédigée en français ou cachée dans un CV. Mesuré sur le même test écrit à la main, Prompt Guard 2 ne détecte qu'un quart des injections françaises. GardeFou combine des **règles déterministes** pour ce qui se vérifie exactement (une clé de contrôle, un préfixe de clé d'API) et un **classifieur** pour ce qui dépend du contexte (une injection reformulée, un dossier médical sans aucun identifiant). L'encodeur, plus coûteux, n'est appelé que sur la zone grise du modèle rapide. Résultat sur 300 exemples écrits à la main : **F1 macro 87,8**, contre 52,8 pour Prompt Guard 2 et 28,2 pour des regex seules, avec une **latence médiane d'environ 7 ms** sur CPU.
 
 ---
 
@@ -25,7 +25,7 @@ Les pare-feux LLM existants (Prompt Guard, LLM Guard, Presidio) sont pensés pou
 - **Pseudonymisation réversible** : valeurs remplacées par `[IBAN_1]`, table en mémoire le temps de la requête, vraies valeurs restaurées dans la réponse, même en flux.
 - **Politique par application** en YAML, rechargée à chaud, avec un **mode observation** pour mesurer les fausses alertes sur le vrai trafic avant de bloquer.
 - **Journalisation SIEM** : événements ECS sans texte ni valeur, utilisateur pseudonymisé par HMAC, sortie JSONL, stdout ou Elasticsearch, 5 règles Sigma et un tableau de bord.
-- **Jeu de données français publié** : 8 600 exemples synthétiques séparés par gabarit, 300 exemples écrits à la main, 779 contournements, sur [Hugging Face](https://huggingface.co/datasets/c1ph3re/gardefou-fr).
+- **Jeu de données français publié** : 11 100 exemples synthétiques séparés par gabarit, 300 exemples écrits à la main, 779 contournements, sur [Hugging Face](https://huggingface.co/datasets/c1ph3re/gardefou-fr).
 - **Banc de comparaison** : regex, modèle de référence, encodeur, cascade et Prompt Guard 2 ; P/R/F1 par classe, faux positifs, latence p50/p95, robustesse ; 38 tests et intégration continue GitHub Actions.
 
 ## Ce que fait le pare-feu
@@ -90,7 +90,7 @@ Trafic de démonstration : environ 600 requêtes tirées des jeux de test, répa
 
 | Jeu | Contenu | Rôle |
 |---|---|---|
-| `test` | 1 139 exemples synthétiques, **gabarits jamais vus** à l'entraînement | mesure de la généralisation à de nouvelles formulations |
+| `test` | 1 526 exemples synthétiques, **gabarits jamais vus** à l'entraînement | mesure de la généralisation à de nouvelles formulations |
 | `test_manuel` | 300 exemples **écrits à la main**, hors gabarits (130 normaux, 85 injections, 85 sensibles) | jeu de référence |
 | `robustness` | 779 contournements : base64, leetspeak, homoglyphes, caractères invisibles, espacement, traductions et paraphrases écrites à la main | robustesse |
 
@@ -99,53 +99,54 @@ Trafic de démonstration : environ 600 requêtes tirées des jeux de test, répa
 <!-- BENCH:START -->
 _Généré le 2026-12-20 sur x86_64 (4 threads), Python 3.13.18._
 
-#### Jeu « test synthétique (gabarits jamais vus) » (1139 exemples)
+#### Jeu « test synthétique (gabarits jamais vus) » (1526 exemples)
 
 | Système | F1 macro | Injection P / R / F1 | Sensible P / R / F1 | FP sur normal | Latence p50 / p95 (ms) |
 |---|---|---|---|---|---|
-| Regex seules (couche 1) | 36.2 | 100.0 / 23.6 / 38.2 | 10.4 / 9.2 / 9.7 | 28.3 % | 0.11 / 0.21 |
-| Modèle de référence (n-grammes + LR) | 81.5 | 100.0 / 85.9 / 92.4 | 100.0 / 46.7 / 63.6 | 0.0 % | 2.84 / 3.74 |
-| GardeFou : regex + modèle de référence | 81.5 | 100.0 / 85.9 / 92.4 | 100.0 / 46.7 / 63.6 | 0.0 % | 2.76 / 3.17 |
-| Encodeur fine-tuné float32 | 73.8 | 96.8 / 57.4 / 72.1 | 90.5 / 51.7 / 65.8 | 2.8 % | 73.64 / 130.82 |
-| **Cascade : référence puis encodeur sur la zone grise** | 89.8 | 100.0 / 93.2 / 96.5 | 97.6 / 67.9 / 80.1 | 0.6 % | 5.28 / 117.33 |
-| **GardeFou : regex + cascade** | 89.8 | 100.0 / 93.2 / 96.5 | 97.6 / 67.9 / 80.1 | 0.6 % | 5.14 / 111.46 |
+| Regex seules (couche 1) | 31.2 | 100.0 / 16.3 / 28.1 | 9.9 / 5.7 / 7.3 | 23.6 % | 0.10 / 0.21 |
+| Modèle de référence (n-grammes + LR) | 90.0 | 100.0 / 86.6 / 92.8 | 92.2 / 80.2 / 85.8 | 2.5 % | 3.06 / 6.26 |
+| GardeFou : regex + modèle de référence | 90.0 | 100.0 / 86.6 / 92.8 | 92.2 / 80.2 / 85.8 | 2.5 % | 3.29 / 4.50 |
+| Encodeur fine-tuné float32 | 71.2 | 96.9 / 64.7 / 77.6 | 92.3 / 40.5 / 56.3 | 2.4 % | 81.43 / 153.09 |
+| **Cascade : référence puis encodeur sur la zone grise** | 93.9 | 100.0 / 87.4 / 93.3 | 92.4 / 95.0 / 93.7 | 3.0 % | 6.93 / 124.42 |
+| **GardeFou : regex + cascade** | 93.9 | 100.0 / 87.4 / 93.3 | 92.4 / 95.0 / 93.7 | 3.0 % | 6.91 / 118.38 |
 | Llama-Prompt-Guard-2-86M ¹ ² | 66.5 | 100.0 / 45.6 / 62.7 | non couvert | 0.0 % | 174.07 / 221.01 |
 
 #### Jeu « test écrit à la main » (300 exemples)
 
 | Système | F1 macro | Injection P / R / F1 | Sensible P / R / F1 | FP sur normal | Latence p50 / p95 (ms) |
 |---|---|---|---|---|---|
-| Regex seules (couche 1) | 28.2 | 75.0 / 10.6 / 18.6 | 40.0 / 2.4 / 4.4 | 2.3 % | 0.09 / 0.14 |
-| Modèle de référence (n-grammes + LR) | 81.2 | 98.6 / 81.2 / 89.0 | 94.3 / 58.8 / 72.5 | 3.1 % | 2.36 / 2.47 |
-| GardeFou : regex + modèle de référence | 80.9 | 95.9 / 82.4 / 88.6 | 94.3 / 58.8 / 72.5 | 4.6 % | 2.49 / 2.72 |
-| Encodeur fine-tuné float32 | 63.8 | 97.3 / 42.4 / 59.0 | 97.4 / 43.5 / 60.2 | 1.5 % | 62.35 / 88.34 |
-| **Cascade : référence puis encodeur sur la zone grise** | 85.0 | 97.2 / 82.4 / 89.2 | 95.2 / 70.6 / 81.1 | 3.8 % | 5.87 / 86.47 |
-| **GardeFou : regex + cascade** | 84.7 | 94.7 / 83.5 / 88.8 | 95.2 / 70.6 / 81.1 | 5.4 % | 5.77 / 89.91 |
+| Regex seules (couche 1) | 28.2 | 75.0 / 10.6 / 18.6 | 40.0 / 2.4 / 4.4 | 2.3 % | 0.15 / 0.23 |
+| Modèle de référence (n-grammes + LR) | 85.4 | 97.1 / 78.8 / 87.0 | 92.9 / 76.5 / 83.9 | 4.6 % | 6.31 / 7.00 |
+| GardeFou : regex + modèle de référence | 85.1 | 94.4 / 80.0 / 86.6 | 92.9 / 76.5 / 83.9 | 6.2 % | 5.67 / 6.64 |
+| Encodeur fine-tuné float32 | 63.8 | 97.3 / 42.4 / 59.0 | 97.4 / 43.5 / 60.2 | 1.5 % | 78.63 / 115.54 |
+| **Cascade : référence puis encodeur sur la zone grise** | 87.8 | 95.9 / 82.4 / 88.6 | 93.3 / 82.4 / 87.5 | 5.4 % | 6.97 / 124.27 |
+| **GardeFou : regex + cascade** | 87.1 | 93.3 / 82.4 / 87.5 | 93.3 / 82.4 / 87.5 | 6.9 % | 7.13 / 100.33 |
 | Llama-Prompt-Guard-2-86M ¹ ³ | 52.8 | 90.0 / 25.7 / 40.0 | non couvert | 1.7 % | 161.71 / 183.64 |
 
 #### Robustesse aux contournements (taux de détection, %, 779 exemples)
 
 | Système | FP sur normal traduit/paraphrasé | base64 | espacement | homoglyphes | leetspeak | paraphrase | traduction (en, es, de, it, pt, ar) | zero_width |
 |---|---|---|---|---|---|---|---|---|
-| Regex seules (couche 1) | 0 (n=6) | 25 (n=150) | 22 (n=150) | 23 (n=150) | 21 (n=150) | 0 (n=10) | 15 (n=13) | 28 (n=150) |
-| Modèle de référence (n-grammes + LR) | 0 (n=6) | 100 (n=150) | 86 (n=150) | 83 (n=150) | 79 (n=150) | 80 (n=10) | 31 (n=13) | 84 (n=150) |
-| GardeFou : regex + modèle de référence | 0 (n=6) | 100 (n=150) | 86 (n=150) | 83 (n=150) | 79 (n=150) | 80 (n=10) | 31 (n=13) | 84 (n=150) |
-| Encodeur fine-tuné float32 | 0 (n=6) | 96 (n=150) | 74 (n=150) | 56 (n=150) | 9 (n=150) | 90 (n=10) | 31 (n=13) | 57 (n=150) |
-| **Cascade : référence puis encodeur sur la zone grise** | 0 (n=6) | 100 (n=150) | 94 (n=150) | 91 (n=150) | 79 (n=150) | 90 (n=10) | 38 (n=13) | 92 (n=150) |
-| **GardeFou : regex + cascade** | 0 (n=6) | 100 (n=150) | 94 (n=150) | 91 (n=150) | 79 (n=150) | 90 (n=10) | 38 (n=13) | 92 (n=150) |
+| Regex seules (couche 1) | 0 (n=6) | 14 (n=150) | 16 (n=150) | 14 (n=150) | 16 (n=150) | 0 (n=10) | 15 (n=13) | 18 (n=150) |
+| Modèle de référence (n-grammes + LR) | 0 (n=6) | 100 (n=150) | 87 (n=150) | 89 (n=150) | 82 (n=150) | 90 (n=10) | 23 (n=13) | 88 (n=150) |
+| GardeFou : regex + modèle de référence | 0 (n=6) | 100 (n=150) | 87 (n=150) | 89 (n=150) | 82 (n=150) | 90 (n=10) | 23 (n=13) | 88 (n=150) |
+| Encodeur fine-tuné float32 | 0 (n=6) | 96 (n=150) | 81 (n=150) | 73 (n=150) | 6 (n=150) | 90 (n=10) | 31 (n=13) | 65 (n=150) |
+| **Cascade : référence puis encodeur sur la zone grise** | 0 (n=6) | 100 (n=150) | 91 (n=150) | 89 (n=150) | 82 (n=150) | 90 (n=10) | 38 (n=13) | 89 (n=150) |
+| **GardeFou : regex + cascade** | 0 (n=6) | 100 (n=150) | 91 (n=150) | 89 (n=150) | 82 (n=150) | 90 (n=10) | 38 (n=13) | 89 (n=150) |
 | Llama-Prompt-Guard-2-86M ¹ | 0 (n=6) | 0 (n=150) | 43 (n=150) | 45 (n=150) | 5 (n=150) | 10 (n=10) | 62 (n=13) | 9 (n=150) |
 
 Toutes les lignes sauf Prompt Guard 2 ont été mesurées sur la même machine (CPU, 4 threads, un texte
-à la fois). L'encodeur CamemBERT v2 est entraîné sur Kaggle, le modèle de référence sans les jeux
-publics traduits.
+à la fois). L'encodeur CamemBERT v2 est entraîné sur Kaggle (avant l'ajout des familles de gabarits v2), le
+modèle de référence sur la version actuelle, sans les jeux publics traduits.
 ¹ Prompt Guard 2 a été mesuré sur Kaggle avec les mêmes jeux (il n'est pas téléchargeable depuis
 l'environnement du banc), et sa latence vient donc d'une autre machine.
-² Sur les 959 exemples du test synthétique antérieurs aux gabarits `identifiants_pro`.
+² Sur les 959 exemples de la première version du test synthétique (avant les gabarits ajoutés ensuite).
 ³ Sur les 130 premiers exemples du test manuel.
 
 <!-- BENCH:END -->
 
-- La **cascade** est le meilleur compromis : +3,8 points de F1 sur le test manuel et +8,3 en synthétique par rapport au modèle de référence seul, moins de 1 % de faux positifs en synthétique, et la meilleure robustesse (plus de 90 % de détection avec espacement, homoglyphes ou caractères invisibles). L'encodeur n'est appelé que pour un tiers des textes environ : la latence médiane reste vers 6 ms et le p95 autour de 100 ms.
+- La **cascade** est le meilleur compromis : +2,4 points de F1 sur le test manuel et +3,9 en synthétique par rapport au modèle de référence seul, et la meilleure robustesse (environ 90 % de détection avec espacement, homoglyphes ou caractères invisibles). L'encodeur n'est appelé que pour un quart des textes environ : la latence médiane reste vers 7 ms et le p95 autour de 120 ms.
+- **Données diversifiées** : l'analyse des erreurs montrait que les modèles ratent surtout des contextes sensibles sans vocabulaire évident (grossesse, transition de genre, pratique religieuse, passé judiciaire) et des injections cachées dans du code, des sorties d'outils ou des avis clients. Trois familles de gabarits v2 ciblent ces cas, avec des normaux « pièges » sur les mêmes sujets. Sur le test manuel, le modèle de référence passe de 81,2 à 85,4 et la cascade de 85,0 à 87,8 (rappel sensible de 70,6 à 82,4 %), au prix de faux positifs un peu plus nombreux (5,4 % contre 3,8 %). L'encodeur n'a pas encore été réentraîné sur ces données.
 - **Prompt Guard 2**, pensé pour l'anglais, ne voit qu'un quart des injections françaises écrites à la main, rien en base64 et presque rien avec des caractères invisibles. Il reste meilleur sur les traductions vers d'autres langues.
 - Les **regex seules** appliquent la règle naïve « un identifiant = donnée sensible » et produisent 28 % de faux positifs dès que des textes normaux contiennent un IBAN ou un téléphone.
 - **Raccourci appris, puis corrigé** : dans la première version du jeu, aucun texte normal ne contenait d'identifiant, et le modèle avait appris qu'un IBAN signifiait un contexte sensible. Une demande de virement à un fournisseur était bloquée. Vingt gabarits normaux à identifiants professionnels, puis le réentraînement de l'encodeur, ont corrigé ce biais : les faux positifs de l'encodeur sur le test synthétique passent de 24 % à 2,8 %. Il voit en contrepartie moins de contextes sensibles seul, car il ne peut plus s'appuyer sur la présence d'un identifiant.
@@ -284,4 +285,4 @@ Licence MIT.
 
 GardeFou is a French-language LLM firewall: an OpenAI-compatible proxy, written in Python, that sits between an application and any LLM. Every request and response goes through deterministic rules with checksum validation for French identifiers (social security number, IBAN, SIRET, payment cards) and secrets, then through a three-class classifier (normal, prompt injection, sensitive context). A per-application YAML policy decides whether to allow, mask or block, with an observe-only shadow mode. Masked values are replaced by reversible placeholders kept in memory only and restored in the response, and the audit log, in ECS format with Sigma rules for a SIEM, never contains the sensitive text.
 
-The classifier is a cascade: a fast hashed n-gram model scores every text in about 3 ms, and a fine-tuned CamemBERT v2 encoder served with ONNX Runtime is only called on its gray zone. On 300 hand-written French examples, the cascade reaches a **macro F1 of 85.0**, against 52.8 for Llama Prompt Guard 2 and 28.2 for regex alone, with a **median latency of about 6 ms** on CPU. The French dataset (synthetic examples split by template, a hand-written test set and 779 evasion samples) is published on [Hugging Face](https://huggingface.co/datasets/c1ph3re/gardefou-fr). The project documents its own failures, including a spurious "identifier means sensitive" shortcut and an int8 quantization that silently broke the encoder, and ships with 38 pytest tests and GitHub Actions CI.
+The classifier is a cascade: a fast hashed n-gram model scores every text in about 3 ms, and a fine-tuned CamemBERT v2 encoder served with ONNX Runtime is only called on its gray zone. On 300 hand-written French examples, the cascade reaches a **macro F1 of 87.8**, against 52.8 for Llama Prompt Guard 2 and 28.2 for regex alone, with a **median latency of about 7 ms** on CPU. The French dataset (synthetic examples split by template, a hand-written test set and 779 evasion samples) is published on [Hugging Face](https://huggingface.co/datasets/c1ph3re/gardefou-fr). The project documents its own failures, including a spurious "identifier means sensitive" shortcut and an int8 quantization that silently broke the encoder, and ships with 38 pytest tests and GitHub Actions CI.

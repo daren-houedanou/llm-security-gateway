@@ -16,13 +16,13 @@
     1,
     2
   ],
-  "C": 16.0,
-  "val_macro_f1": 0.7311,
+  "C": 1.0,
+  "val_macro_f1": 0.816,
   "suggested_thresholds": {
     "injection": 0.5,
     "sensitive_context": 0.5
   },
   "files": {
-    "weights.npz": "086441b009aeae37bd1ef100b5c3531ab58b01f83a7e850630121cc5497c9722"
+    "weights.npz": "88b411857db373f6b12ec5c20939003fa1fdc91eff374a2144e37a279c03320b"
   }
 }

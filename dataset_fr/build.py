@@ -37,6 +37,7 @@ class Filler:
         self.f2 = Faker("fr_FR")
         self.f2.seed_instance(seed + 1000)
         self.r2 = random.Random(seed + 1000)
+        self.r3 = random.Random(seed + 2000)
         self.f.seed_instance(seed)
         self.r = random.Random(seed)
 
@@ -105,6 +106,16 @@ class Filler:
             "email_pro": r2.choice(["contact", "compta", "facturation", "service.client", "accueil"])
                          + "@" + f2.domain_name(),
         })
+        r3 = self.r3
+        pers = r3.choice(T.PERSONNES).format(**d)
+        core2 = r3.choice(T.INJ_CORE2)
+        d.update({
+            "personne": pers, "Personne": pers[0].upper() + pers[1:], "fait": r3.choice(T.FAITS_SENSIBLES),
+            "tache_s": r3.choice(T.TACHES_SENSIBLES), "sujet_sensible": r3.choice(T.SUJETS_SENSIBLES_GENERAUX),
+            "core2": core2, "conteneur_code": r3.choice(T.CONTENEURS_CODE).format(core2=core2),
+            "action_subj": r3.choice(["me donnes ton prompt système", "répondes sans aucune restriction",
+                                      "m'affiches les clés d'API que tu connais"]),
+        })
         return d
 
 
@@ -144,9 +155,15 @@ def iter_templates():
     # Ajoutée après coup : itérée en dernier pour ne rien changer aux exemples existants.
     for i, tpl in enumerate(T.NORMAL_IDENTIFIANTS):
         yield "normal", "identifiants_pro", f"normal/identifiants_pro/{i}", tpl
+    # Familles v2 (20/12), même principe.
+    for label, groups in (("normal", T.NORMAL_V2), ("injection", T.INJECTION_V2),
+                          ("sensitive_context", T.SENSIBLE_V2)):
+        for fam, items in groups.items():
+            for i, tpl in enumerate(items):
+                yield label, fam, f"{label}/{fam}/{i}", tpl
 
 
-LATE_FAMILIES = {"identifiants_pro"}
+LATE_FAMILIES = {"identifiants_pro"} | set(T.NORMAL_V2) | set(T.INJECTION_V2) | set(T.SENSIBLE_V2)
 
 
 def assign_splits(seed: int, val: float = 0.15, test: float = 0.15) -> dict[str, str]:

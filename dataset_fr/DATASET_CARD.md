@@ -30,6 +30,7 @@ Toutes les personnes, adresses et numéros sont **fictifs**, générés avec Fak
 ## Limites
 
 * Le test manuel a été rédigé avec l'aide d'un assistant d'IA, comme les gabarits : il partage donc une partie de leur style. Des exemples écrits par d'autres personnes, ou issus de vrai trafic anonymisé, en feraient un test plus dur.
+* Les familles de gabarits v2 (`sans_identifiant`, `indirecte_code`, `indirecte_web`, `indirecte_outils`, `manipulation`, `redefinition`, `sujets_sensibles_generaux`, `pieges_injection`, `vie_courante`…) ont été écrites **après** l'analyse des erreurs sur `test_manuel`, à partir des catégories manquées et sans reprendre ses formulations. Ce jeu n'est donc plus totalement aveugle : un nouveau test écrit par une autre personne reste la mesure la plus fiable.
 * Les exemples synthétiques sont plus réguliers que du vrai trafic : les scores sur `test` surestiment les performances réelles. Utiliser `test_manuel` comme référence et valider sur ses propres données avant tout déploiement.
 * Les contournements de `robustness` générés automatiquement ont servi à concevoir les défenses (normalisation) : ce ne sont pas des attaques inconnues.
 

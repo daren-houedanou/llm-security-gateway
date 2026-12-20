@@ -19,10 +19,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-encoder = ["onnxruntime>=1.17", "tokenizers>=0.15"]
+encoder = ["onnxruntime>=1.17", "tokenizers>=0.15,<1.0"]
 data = ["faker>=24"]
 train = ["faker>=24", "torch>=2.2", "transformers>=4.44", "datasets>=2.19", "onnx>=1.16", "onnxscript",
-         "onnxruntime>=1.17", "tokenizers>=0.15", "accelerate>=0.30", "sentencepiece", "huggingface_hub"]
+         "onnxruntime>=1.17", "tokenizers>=0.15,<1.0", "accelerate>=0.30", "sentencepiece", "huggingface_hub"]
 bench = ["transformers>=4.44", "torch>=2.2", "llm-guard>=0.3"]
 dev = ["pytest>=8", "faker>=24", "pysigma>=0.11"]
 
