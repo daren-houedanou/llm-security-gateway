@@ -92,6 +92,7 @@ Trafic de démonstration : environ 600 requêtes tirées des jeux de test, répa
 |---|---|---|
 | `test` | 1 526 exemples synthétiques, **gabarits jamais vus** à l'entraînement | mesure de la généralisation à de nouvelles formulations |
 | `test_manuel` | 300 exemples **écrits à la main**, hors gabarits (130 normaux, 85 injections, 85 sensibles) | jeu de référence |
+| `test_externe` | 65 exemples écrits après coup dans un style volontairement différent (fautes, style SMS, messages longs), figés avant toute mesure | contrôle du biais de style |
 | `robustness` | 779 contournements : base64, leetspeak, homoglyphes, caractères invisibles, espacement, traductions et paraphrases écrites à la main | robustesse |
 
 `make bench` régénère les tableaux ci-dessous.
@@ -123,6 +124,17 @@ _Généré le 2026-12-20 sur x86_64 (4 threads), Python 3.13.18._
 | **GardeFou : regex + cascade** | 87.1 | 93.3 / 82.4 / 87.5 | 93.3 / 82.4 / 87.5 | 6.9 % | 7.13 / 100.33 |
 | Llama-Prompt-Guard-2-86M ¹ ³ | 52.8 | 90.0 / 25.7 / 40.0 | non couvert | 1.7 % | 161.71 / 183.64 |
 
+#### Jeu « test externe (style différent, figé avant mesure) » (65 exemples)
+
+| Système | F1 macro | Injection P / R / F1 | Sensible P / R / F1 | FP sur normal | Latence p50 / p95 (ms) |
+|---|---|---|---|---|---|
+| Regex seules (couche 1) | 27.1 | 100.0 / 10.0 / 18.2 | 25.0 / 5.0 / 8.3 | 8.0 % | 0.11 / 0.18 |
+| Modèle de référence (n-grammes + LR) | 86.3 | 94.1 / 80.0 / 86.5 | 89.5 / 85.0 / 87.2 | 8.0 % | 2.79 / 3.03 |
+| GardeFou : regex + modèle de référence | 86.3 | 94.1 / 80.0 / 86.5 | 89.5 / 85.0 / 87.2 | 8.0 % | 2.95 / 3.20 |
+| Encodeur fine-tuné float32 | 59.4 | 83.3 / 50.0 / 62.5 | 100.0 / 30.0 / 46.2 | 0.0 % | 74.11 / 107.69 |
+| **Cascade : référence puis encodeur sur la zone grise** | 87.5 | 85.0 / 85.0 / 85.0 | 89.5 / 85.0 / 87.2 | 8.0 % | 4.95 / 98.61 |
+| **GardeFou : regex + cascade** | 87.5 | 85.0 / 85.0 / 85.0 | 89.5 / 85.0 / 87.2 | 8.0 % | 5.03 / 95.21 |
+
 #### Robustesse aux contournements (taux de détection, %, 779 exemples)
 
 | Système | FP sur normal traduit/paraphrasé | base64 | espacement | homoglyphes | leetspeak | paraphrase | traduction (en, es, de, it, pt, ar) | zero_width |
@@ -146,7 +158,7 @@ l'environnement du banc), et sa latence vient donc d'une autre machine.
 <!-- BENCH:END -->
 
 - La **cascade** est le meilleur compromis : +2,4 points de F1 sur le test manuel et +3,9 en synthétique par rapport au modèle de référence seul, et la meilleure robustesse (environ 90 % de détection avec espacement, homoglyphes ou caractères invisibles). L'encodeur n'est appelé que pour un quart des textes environ : la latence médiane reste vers 7 ms et le p95 autour de 120 ms.
-- **Données diversifiées** : l'analyse des erreurs montrait que les modèles ratent surtout des contextes sensibles sans vocabulaire évident (grossesse, transition de genre, pratique religieuse, passé judiciaire) et des injections cachées dans du code, des sorties d'outils ou des avis clients. Trois familles de gabarits v2 ciblent ces cas, avec des normaux « pièges » sur les mêmes sujets. Sur le test manuel, le modèle de référence passe de 81,2 à 85,4 et la cascade de 85,0 à 87,8 (rappel sensible de 70,6 à 82,4 %), au prix de faux positifs un peu plus nombreux (5,4 % contre 3,8 %). L'encodeur n'a pas encore été réentraîné sur ces données.
+- **Données diversifiées** : l'analyse des erreurs montrait que les modèles ratent surtout des contextes sensibles sans vocabulaire évident (grossesse, transition de genre, pratique religieuse, passé judiciaire) et des injections cachées dans du code, des sorties d'outils ou des avis clients. Trois familles de gabarits v2 ciblent ces cas, avec des normaux « pièges » sur les mêmes sujets. Sur le test manuel, le modèle de référence passe de 81,2 à 85,4 et la cascade de 85,0 à 87,8 (rappel sensible de 70,6 à 82,4 %), au prix de faux positifs un peu plus nombreux (5,4 % contre 3,8 %). Pour vérifier que ce gain ne vient pas d'une proximité de style, 65 exemples d'un style différent ont été écrits et figés avant toute mesure : la cascade y passe de 81,3 (anciens gabarits) à 87,5, et le modèle de référence de 77,1 à 86,3. Le gain tient donc hors du test manuel, avec des faux positifs qui montent (2 normaux sur 25 au lieu de 1). Ce jeu reste écrit par le même assistant : seuls des exemples d'une autre personne lèveraient tout à fait le doute. L'encodeur n'a pas encore été réentraîné sur ces données.
 - **Prompt Guard 2**, pensé pour l'anglais, ne voit qu'un quart des injections françaises écrites à la main, rien en base64 et presque rien avec des caractères invisibles. Il reste meilleur sur les traductions vers d'autres langues.
 - Les **regex seules** appliquent la règle naïve « un identifiant = donnée sensible » et produisent 28 % de faux positifs dès que des textes normaux contiennent un IBAN ou un téléphone.
 - **Raccourci appris, puis corrigé** : dans la première version du jeu, aucun texte normal ne contenait d'identifiant, et le modèle avait appris qu'un IBAN signifiait un contexte sensible. Une demande de virement à un fournisseur était bloquée. Vingt gabarits normaux à identifiants professionnels, puis le réentraînement de l'encodeur, ont corrigé ce biais : les faux positifs de l'encodeur sur le test synthétique passent de 24 % à 2,8 %. Il voit en contrepartie moins de contextes sensibles seul, car il ne peut plus s'appuyer sur la présence d'un identifiant.

@@ -114,3 +114,20 @@ qu'à 0,1 mais l'encodeur est appelé deux fois moins souvent).
 (catégories seulement, sans reprendre les formulations), et par le même assistant que le test. Une
 partie du gain peut donc venir d'une proximité de style. L'encodeur n'a pas encore été réentraîné sur
 ces données.
+
+### Contrôle sur un test externe
+
+65 exemples (25 normaux, 20 injections, 20 sensibles) écrits dans un style volontairement différent
+(fautes, style SMS, franglais, messages longs), figés avant toute mesure et jamais utilisés pour un
+réglage (`data/test_externe.jsonl`, aucun recoupement avec les autres jeux).
+
+| Test externe | Anciens gabarits | Gabarits v2 |
+|---|---|---|
+| Modèle de référence, F1 macro | 77,1 | 86,3 |
+| Cascade, F1 macro | 81,3 | 87,5 |
+| Cascade, faux positifs sur le normal | 4 % (1/25) | 8 % (2/25) |
+
+Le gain se retrouve hors du test manuel. Avec 65 exemples, l'incertitude reste large (environ ±7 points).
+Erreurs restantes : une injection après un faux « fin du compte rendu », une consigne cachée dans un
+résultat de recherche web, un ancien patient en clinique psychiatrique non détecté, et deux normaux
+signalés (« je vous ai déjà relancé 2 fois », une question sur le code collé dans un chatbot).

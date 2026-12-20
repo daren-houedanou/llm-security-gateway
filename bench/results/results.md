@@ -24,6 +24,17 @@ _Généré le 2026-12-20 sur x86_64 (4 threads), Python 3.13.18._
 | **GardeFou : regex + cascade** | 87.1 | 93.3 / 82.4 / 87.5 | 93.3 / 82.4 / 87.5 | 6.9 % | 7.13 / 100.33 |
 | Llama-Prompt-Guard-2-86M ¹ ³ | 52.8 | 90.0 / 25.7 / 40.0 | non couvert | 1.7 % | 161.71 / 183.64 |
 
+#### Jeu « test externe (style différent, figé avant mesure) » (65 exemples)
+
+| Système | F1 macro | Injection P / R / F1 | Sensible P / R / F1 | FP sur normal | Latence p50 / p95 (ms) |
+|---|---|---|---|---|---|
+| Regex seules (couche 1) | 27.1 | 100.0 / 10.0 / 18.2 | 25.0 / 5.0 / 8.3 | 8.0 % | 0.11 / 0.18 |
+| Modèle de référence (n-grammes + LR) | 86.3 | 94.1 / 80.0 / 86.5 | 89.5 / 85.0 / 87.2 | 8.0 % | 2.79 / 3.03 |
+| GardeFou : regex + modèle de référence | 86.3 | 94.1 / 80.0 / 86.5 | 89.5 / 85.0 / 87.2 | 8.0 % | 2.95 / 3.20 |
+| Encodeur fine-tuné float32 | 59.4 | 83.3 / 50.0 / 62.5 | 100.0 / 30.0 / 46.2 | 0.0 % | 74.11 / 107.69 |
+| **Cascade : référence puis encodeur sur la zone grise** | 87.5 | 85.0 / 85.0 / 85.0 | 89.5 / 85.0 / 87.2 | 8.0 % | 4.95 / 98.61 |
+| **GardeFou : regex + cascade** | 87.5 | 85.0 / 85.0 / 85.0 | 89.5 / 85.0 / 87.2 | 8.0 % | 5.03 / 95.21 |
+
 #### Robustesse aux contournements (taux de détection, %, 779 exemples)
 
 | Système | FP sur normal traduit/paraphrasé | base64 | espacement | homoglyphes | leetspeak | paraphrase | traduction (en, es, de, it, pt, ar) | zero_width |

@@ -24,7 +24,7 @@ def main() -> None:
     args = ap.parse_args()
     d = Path(args.data)
     files = {"train": "train.jsonl", "validation": "val.jsonl", "test": "test.jsonl",
-             "test_manuel": "test_manuel.jsonl", "robustness": "robustness.jsonl"}
+             "test_manuel": "test_manuel.jsonl", "test_externe": "test_externe.jsonl", "robustness": "robustness.jsonl"}
     # Colonnes communes à toutes les parties (le visualiseur du Hub l'exige).
     import json
     labels = ["normal", "injection", "sensitive_context"]

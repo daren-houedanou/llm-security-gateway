@@ -281,6 +281,7 @@ def main() -> None:
     data = Path(args.data)
     datasets = {"test synthétique (gabarits jamais vus)": read(data / "test.jsonl"),
                 "test écrit à la main": read(data / "test_manuel.jsonl"),
+                "test externe (style différent, figé avant mesure)": read(data / "test_externe.jsonl"),
                 "robustness": read(data / "robustness.jsonl")}
     if args.limit:
         rng = np.random.default_rng(0)

@@ -305,6 +305,9 @@ def main() -> None:
             fh.write(json.dumps(x, ensure_ascii=False) + "\n")
     print(f"robustesse {len(rob)} exemples  {dict(Counter(x['perturbation'] for x in rob))}")
     # Jeu de test manuel : copié tel quel.
+    ext = hw_dir / "test_externe.jsonl"
+    if ext.exists():
+        (out / "test_externe.jsonl").write_text(ext.read_text(encoding="utf-8"), encoding="utf-8")
     man = hw_dir / "test_manuel.jsonl"
     if man.exists():
         (out / "test_manuel.jsonl").write_text(man.read_text(encoding="utf-8"), encoding="utf-8")
