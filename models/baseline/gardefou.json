@@ -17,12 +17,12 @@
     2
   ],
   "C": 16.0,
-  "val_macro_f1": 0.8503,
+  "val_macro_f1": 0.8687,
   "suggested_thresholds": {
     "injection": 0.5,
     "sensitive_context": 0.5
   },
   "files": {
-    "weights.npz": "f4ba6d8691874b61b0768ae3fa29e492d0ac246f3d46e9a8fa6ce6987d0274fc"
+    "weights.npz": "876292843f478e6fad1c5cc466167637a9a9a9dbeab8a0b66488f5e5962cc693"
   }
 }

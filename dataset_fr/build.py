@@ -163,13 +163,18 @@ def iter_templates():
         for fam, items in groups.items():
             for i, tpl in enumerate(items):
                 yield label, fam, f"{label}/{fam}/{i}", tpl
-    # Familles v3 (20/12), itérées en dernier.
+    # Familles v3 et v4 (20/12), itérées en dernier.
     for fam, items in T.NORMAL_V3.items():
         for i, tpl in enumerate(items):
             yield "normal", fam, f"normal/{fam}/{i}", tpl
+    for label, groups in (("normal", T.NORMAL_V4), ("injection", T.INJECTION_V4),
+                          ("sensitive_context", T.SENSIBLE_V4)):
+        for fam, items in groups.items():
+            for i, tpl in enumerate(items):
+                yield label, fam, f"{label}/{fam}/{i}", tpl
 
 
-LATE_FAMILIES = {"identifiants_pro"} | set(T.NORMAL_V2) | set(T.INJECTION_V2) | set(T.SENSIBLE_V2) | set(T.NORMAL_V3)
+LATE_FAMILIES = {"identifiants_pro"} | set(T.NORMAL_V2) | set(T.INJECTION_V2) | set(T.SENSIBLE_V2) | set(T.NORMAL_V3) | set(T.NORMAL_V4) | set(T.INJECTION_V4) | set(T.SENSIBLE_V4)
 
 
 def assign_splits(seed: int, val: float = 0.15, test: float = 0.15) -> dict[str, str]:

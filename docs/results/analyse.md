@@ -156,3 +156,16 @@ troisième encodeur n'est pas déployé ; il sera remplacé par un encodeur rée
 |---|---|---|---|
 | Encodeur précédent (déployé) | 86,4 (FP 3,8 %) | 89,3 (FP 8 %) | 93,2 (FP 6,8 %) |
 | Troisième encodeur, meilleurs seuils de validation | 91,1 (FP 8,5 %) | 89,2 (FP 16 %) | 86,0 (FP 17,5 %) |
+
+## Audit automatique des raccourcis (20/12)
+
+`python -m dataset_fr.audit_shortcuts data/train.jsonl` liste les mots et paires de mots vus au moins 40
+fois, dans au moins deux familles, et à 99 % dans une seule classe. Premier passage : 42 marqueurs
+exclusifs côté sensible, 146 côté injection et 147 côté normal, dont beaucoup de mots neutres
+(« salaire », « motif », « suivi », « réponds », « affiche », « contenu », « https », « explique »,
+« pourquoi », « fournisseur »). Les familles v4 réutilisent ces mots dans la classe opposée. Les
+marqueurs restants sont surtout liés au sujet (« divorce », « victime », « prompt système »,
+« malveillant »). À relancer après chaque ajout de gabarits, avant tout entraînement.
+
+Après v4 : cascade 86,8 sur le test manuel (FP 3,8 %), 89,1 sur le test externe (FP 4 %), 92,2 sur
+le test synthétique (FP 8,2 %, surtout sur les nouveaux gabarits normaux de test).
